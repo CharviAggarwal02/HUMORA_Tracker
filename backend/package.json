@@ -1,0 +1,33 @@
+{
+  "name": "humora-tracker-api",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "tsc",
+    "start": "node dist/server.js",
+    "db:clear": "node scripts/clear-local.cjs",
+    "db:admin": "node scripts/bootstrap-admin.cjs",
+    "db:migrate:auth": "node --import tsx src/migrate-auth.ts",
+    "db:migrate:work-logs": "node --import tsx src/migrate-work-logs.ts",
+    "db:migrate:core": "node --import tsx src/migrate-core.ts",
+    "test:core": "npm run build && node --test test/core-tracking.test.cjs",
+    "db:migrate:monitoring": "node --import tsx src/migrate-monitoring.ts",
+    "monitoring": "node dist/monitoring-worker.js",
+    "test:monitoring": "npm run build && node --test test/monitoring.test.cjs"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
+    "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}
