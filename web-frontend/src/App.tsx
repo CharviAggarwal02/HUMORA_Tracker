@@ -13,7 +13,7 @@ import {
   ListTodo, Plus, Search,
   X, Zap, Layers3, CircleDot,
   Ellipsis, UserRoundPlus, Calendar,
-  BriefcaseBusiness, AlertCircle, RefreshCw, Eye, EyeOff, Menu
+  BriefcaseBusiness, AlertCircle, RefreshCw, Eye, EyeOff, Menu, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 
 let API = '';
@@ -69,6 +69,7 @@ function App() {
   }, [theme]);
   const [myTasks,setMyTasks] = useState(false);
   const [query,setQuery] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [workRevision,setWorkRevision] = useState('');
@@ -570,7 +571,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
       <header className="mobile-header">
         <div className="auth-brand"><div className="brand-mark"><Command size={19}/></div>HUMORA</div>
         <button type="button" className="button button-quiet" aria-expanded={mobileNavOpen}
@@ -579,7 +580,12 @@ function App() {
         </button>
       </header>
       <aside id="workspace-sidebar" className={`sidebar${mobileNavOpen ? ' mobile-nav-open' : ''}`}>
-        <div className="brand"><div className="brand-mark"><Command size={19}/></div><span>HUMORA</span></div>
+        <div className="brand"><div className="brand-mark"><Command size={19}/></div><span>HUMORA</span>
+          <button type="button" className="icon-button sidebar-toggle" title="Hide sidebar" aria-label="Hide sidebar"
+            aria-controls="workspace-sidebar" aria-expanded={!sidebarCollapsed} onClick={() => setSidebarCollapsed(true)}>
+            <PanelLeftClose size={18}/>
+          </button>
+        </div>
         <nav aria-label="Workspace">
           {navItems.map(item => {
             const Icon = item.icon;
@@ -597,6 +603,10 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
+          {sidebarCollapsed && <button type="button" className="icon-button sidebar-reopen" title="Show sidebar"
+            aria-label="Show sidebar" aria-controls="workspace-sidebar" aria-expanded={false} onClick={() => setSidebarCollapsed(false)}>
+            <PanelLeftOpen size={18}/>
+          </button>}
           <div className="global-search" onKeyDown={e => { if (e.key==='Escape') setQuery(''); }}
             onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setQuery(''); }}>
             <Search size={16}/><input aria-label="Search tasks and projects" type="search" placeholder="Search tasks, projects or people…" value={query} onChange={e=>setQuery(e.target.value)}/>

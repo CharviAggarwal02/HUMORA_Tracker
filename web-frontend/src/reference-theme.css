@@ -61,3 +61,13 @@ body,.app-shell {background:var(--canvas);color:var(--ink)}
 :root[data-theme=dark] :is(.task-row,.audit-stream article,.modal-actions) {border-color:var(--line)}
 @media(max-width:850px){.dash-charts{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:480px){.dashboard .kpis article{padding-left:12px;padding-top:38px}.kpi-icon{top:8px;width:26px;height:26px}.kpi-icon svg{width:17px}.top-actions{flex-wrap:wrap}}
+
+.sidebar-toggle,.sidebar-reopen {display:none}
+@media(min-width:801px){
+  .sidebar-toggle {display:grid;margin-left:auto;flex:none;color:var(--ink);background:var(--surface);border-color:var(--line)}
+  .sidebar-collapsed #workspace-sidebar {display:none}
+  .sidebar-collapsed .main-area {margin-left:0}
+  .sidebar-collapsed .page-content {max-width:none}
+  .sidebar-collapsed .sidebar-reopen {display:grid;flex:none}
+  .sidebar-collapsed .top-actions {margin-left:auto}
+}
