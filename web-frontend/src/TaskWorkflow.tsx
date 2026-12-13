@@ -1,8 +1,9 @@
+import { withAccess, type AccountAccess } from './accountAccess';
 import { useEffect, useRef, useState } from 'react';
 
 export type WorkflowTask = {
   id: string; title: string; status: string; version: number; progress: number;
-  description?: string; assignee_name?: string; assignee_id?: string; manager_name?: string; project_name?: string; due_date?: string;
+  description?: string; assignee_name?: string; assignee_access?: AccountAccess; manager_access?: AccountAccess; assignee_id?: string; manager_name?: string; project_name?: string; due_date?: string;
   overdue?: boolean; can_manage: boolean; project_status?: string;
 };
 type Request = (path: string, options?: RequestInit) => Promise<any>;
@@ -178,11 +179,11 @@ export default function TaskWorkflow({ task, workRevision, userId, admin, reques
     onCancel={e=>{e.preventDefault();if(!saving) onClose();}}
     onClick={e=>{if(!saving && e.target===drawer.current && e.clientX < drawer.current.getBoundingClientRect().left) onClose();}}>
     <div className="modal-head"><h2>{task.title}</h2><button className="button button-quiet" disabled={saving} onClick={onClose}>Close</button></div>
-    <p>{task.project_name} · {task.assignee_name || 'Unassigned'}</p>
+    <p>{task.project_name} · {withAccess(task.assignee_name || 'Unassigned', task.assignee_access)}</p>
     {onEdit && manage && canWrite && <button className="button button-outline" disabled={saving} onClick={onEdit}>Edit task</button>}
     {task.description && <p>{task.description}</p>}
     <p>{label(current.status)} · {current.progress}% complete{current.due_date && ` · Due ${current.due_date}`}</p>
-    {task.manager_name && <p>Responsible manager · {task.manager_name}</p>}
+    {task.manager_name && <p>Responsible manager · {withAccess(task.manager_name, task.manager_access)}</p>}
     {error && <p role="alert" className="auth-error">{error}</p>}
     {actions.length > 0 && <form onSubmit={save}>
       <fieldset disabled={saving}>

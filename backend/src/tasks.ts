@@ -1,9 +1,9 @@
 import { describeActivity } from './activity';
-import type { Express } from 'express';
+import type { Express, Response } from 'express';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
 import {
-  audit, read, write, requireThat, note, validDate, validId, overdue, isAdmin,
+  accountAccessStatus, audit, read, write, requireThat, note, validDate, validId, overdue, isAdmin,
   projectAccess, taskAccess, projectScope, type User
 } from './core';
 
@@ -23,10 +23,12 @@ async function validateDetails(db: PoolClient, projectId: string, fields: Record
   for (const key of ['assignee_id','manager_id']) {
     if (!(key in fields)) continue;
     requireThat(validId(fields[key]), 400, key === 'assignee_id' ? 'Select an assignee' : 'Select a responsible manager');
-    const { rows: [member] } = await db.query('SELECT role FROM project_members WHERE project_id=$1 AND user_id=$2',
+    const { rows: [member] } = await db.query(
+      `SELECT m.role FROM project_members m JOIN users u ON u.id=m.user_id
+       WHERE m.project_id=$1 AND m.user_id=$2 AND u.access_granted AND NOT u.disabled`,
       [projectId, fields[key]]);
     requireThat(member && (key === 'assignee_id' ? member.role !== 'viewer' : ['owner','project_manager'].includes(member.role)),
-      400, key === 'assignee_id' ? 'Assignee must be a working project member' : 'Responsible manager must manage this project');
+      400, key === 'assignee_id' ? 'Select an active assignee in this project' : 'Select an active responsible manager in this project');
   }
   if ('node_id' in fields && fields.node_id !== null) {
     requireThat(validId(fields.node_id), 400, 'Select a valid hierarchy node');
@@ -42,6 +44,24 @@ async function updateTask(db: PoolClient, id: string, version: number, fields: R
     `UPDATE tasks SET ${set},version=version+1,updated_at=now() WHERE id=$${keys.length + 1} AND version=$${keys.length + 2}
      RETURNING *,due_date::text,start_date::text`, [...Object.values(fields), id, version]);
   requireThat(after, 409, 'Task changed. Refresh and try again');
+  return after;
+}
+
+export async function applyTaskChanges(db: PoolClient, res: Response, task: {
+  id: string; project_id: string; version: number; status: string;
+}, changes: Record<string, unknown>, reason?: string) {
+  if ('assignee_id' in changes) requireThat(task.status !== 'in_review', 409, 'Return the submission for changes before reassigning it');
+  const after = await updateTask(db, task.id, task.version, changes);
+  const action = 'assignee_id' in changes || 'manager_id' in changes ? 'task_reassigned' : 'task_updated';
+  await audit(db, res, { type: 'task', id: task.id, task: task.id, project: task.project_id, action, before: task, after, reason: reason });
+  if ('assignee_id' in changes) {
+    const { rows: [request] } = await db.query(
+      `UPDATE task_action_requests SET decision='superseded',decided_by=$2,decision_reason='Assignment changed'
+       WHERE task_id=$1 AND decision IS NULL RETURNING *`,[task.id,res.locals.user.id]);
+    if (request) await audit(db,res,{type:'task_action_request',id:request.id,task:task.id,project:task.project_id,
+      action:'task_action_superseded',after:request,reason:'Assignment changed'});
+  }
+  if ('due_date' in changes || 'assignee_id' in changes) await closeDeadlineRequest(db,res,task,task.project_id,'Assignment or deadline changed');
   return after;
 }
 
@@ -70,6 +90,7 @@ export function registerTasks(app: Express) {
     res.json((await pool.query(`
       SELECT t.*,t.due_date::text,t.start_date::text,${overdue} AS overdue,p.name AS project_name,p.status AS project_status,u.full_name AS assignee_name,
         g.full_name AS manager_name,n.title AS topic_title,p.can_manage,
+        ${accountAccessStatus('u')} AS assignee_access,${accountAccessStatus('g')} AS manager_access,
         tracker_today()::text AS workspace_day,
         (t.created_at AT TIME ZONE coalesce((SELECT timezone FROM monitoring_settings LIMIT 1),'Asia/Kolkata'))::date::text AS created_day,
         CASE WHEN p.can_manage OR t.assignee_id=$1 THEN EXISTS (
@@ -94,10 +115,10 @@ export function registerTasks(app: Express) {
   app.get('/api/tasks/:taskId',read(async (req,res) => {
     const { task,project } = await taskAccess(pool,res,req.params.taskId);
     const { rows: [names] } = await pool.query(
-      `SELECT (SELECT full_name FROM users WHERE id=$1) AS assignee_name,
-        (SELECT full_name FROM users WHERE id=$2) AS manager_name,
-        (SELECT title FROM project_nodes WHERE id=$3 AND project_id=$4) AS topic_title`,
-      [task.assignee_id,task.manager_id,task.node_id,project.id]);
+      `SELECT u.full_name AS assignee_name,g.full_name AS manager_name,n.title AS topic_title,
+        ${accountAccessStatus('u')} AS assignee_access,${accountAccessStatus('g')} AS manager_access
+       FROM tasks t LEFT JOIN users u ON u.id=t.assignee_id LEFT JOIN users g ON g.id=t.manager_id
+       LEFT JOIN project_nodes n ON n.id=t.node_id AND n.project_id=t.project_id WHERE t.id=$1`, [task.id]);
     res.json({ ...task,...names,project_name:project.name,project_status:project.status,can_manage:project.can_manage });
   }));
 
@@ -142,19 +163,7 @@ export function registerTasks(app: Express) {
     const start = 'start_date' in changes ? changes.start_date : task.start_date;
     const due = changes.due_date ?? task.due_date;
     requireThat(!start || !due || start <= due, 400, 'Due date must be on or after the start date');
-    if ('assignee_id' in changes) requireThat(task.status !== 'in_review', 409, 'Return the submission for changes before reassigning it');
-    const after = await updateTask(db, task.id, version, changes);
-    const action = 'assignee_id' in changes || 'manager_id' in changes ? 'task_reassigned' : 'task_updated';
-    await audit(db, res, { type: 'task', id: task.id, task: task.id, project: project.id, action, before: task, after, reason: note(reason) || undefined });
-    if ('assignee_id' in changes) {
-      const { rows: [request] } = await db.query(
-        `UPDATE task_action_requests SET decision='superseded',decided_by=$2,decision_reason='Assignment changed'
-         WHERE task_id=$1 AND decision IS NULL RETURNING *`,[task.id,res.locals.user.id]);
-      if (request) await audit(db,res,{type:'task_action_request',id:request.id,task:task.id,project:project.id,
-        action:'task_action_superseded',after:request,reason:'Assignment changed'});
-    }
-    if ('due_date' in changes || 'assignee_id' in changes) await closeDeadlineRequest(db,res,task,project.id,'Assignment or deadline changed');
-    return after;
+    return applyTaskChanges(db, res, task, changes, note(reason) || undefined);
   }));
 
   app.post('/api/tasks/:taskId/transitions', write(async (req, res, db) => {

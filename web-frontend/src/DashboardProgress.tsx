@@ -1,10 +1,11 @@
+import { withAccess, type AccountAccess } from './accountAccess';
 import { Folder, CircleCheck, Clock, TriangleAlert, Layers, CalendarDays, ListTodo, ChartNoAxesCombined } from 'lucide-react';
 import { useState } from 'react';
 import { dateRange, inRange, presets, trendBuckets, type Period } from './dashboardDates';
 import type { WorkflowTask } from './TaskWorkflow';
 
 type DashboardTask = WorkflowTask & {
-  project_id:string; assignee_name?:string; workspace_day?:string; created_day?:string;
+  project_id:string; assignee_name?:string; assignee_access?:AccountAccess; workspace_day?:string; created_day?:string;
   completion_days?:string[]; extension_pending?:boolean; pending_action?:string;
 };
 const colors = ['#8163ed','#30a8e3','#798391','#b9c1cc','#097f70','#b95c2e'];
@@ -139,7 +140,7 @@ export default function DashboardProgress<T extends DashboardTask>({tasks:allTas
         <div className="reference-table">{recent.length ? <table>
           <thead><tr><th>Task</th><th>Project</th><th>Assignee</th><th>Due date</th><th>Status</th></tr></thead>
           <tbody>{recent.map(t=><tr key={t.id}><td><button className="task-edit-link" onClick={()=>onOpen(t)}>{t.title}</button></td>
-            <td>{t.project_name}</td><td>{t.assignee_name || 'Unassigned'}</td><td>{t.due_date ? shortDate(t.due_date) : '—'}</td>
+            <td>{t.project_name}</td><td>{withAccess(t.assignee_name || 'Unassigned', t.assignee_access)}</td><td>{t.due_date ? shortDate(t.due_date) : '—'}</td>
             <td><span className={'status status-'+t.status}>{statusLabels[t.status]}</span></td></tr>)}</tbody>
         </table> : <p>No recent tasks.</p>}</div>
       </section>
@@ -152,7 +153,7 @@ export default function DashboardProgress<T extends DashboardTask>({tasks:allTas
     <div className="dash-lower">
       <section><h2>Pending actions &amp; approvals</h2>
         <div className="dash-scroll" tabIndex={0}>{actions.length ? <table><thead><tr><th>Task</th><th>Owner</th><th>Action</th><th>Details</th></tr></thead>
-          <tbody>{actions.map(t=><tr key={t.id}><td>{t.title}</td><td>{t.assignee_name || 'Unassigned'}</td>
+          <tbody>{actions.map(t=><tr key={t.id}><td>{t.title}</td><td>{withAccess(t.assignee_name || 'Unassigned', t.assignee_access)}</td>
             <td>{[t.extension_pending && 'Extension',t.pending_action,t.overdue && 'Overdue', ['in_review','blocked','changes_required'].includes(t.status) && statusLabels[t.status]].filter(Boolean).join(' · ')}</td>
             <td><button aria-label={'Open '+t.title} onClick={()=>onOpen(t)}>Open</button></td></tr>)}</tbody></table> : <p>No pending actions.</p>}</div>
       </section>

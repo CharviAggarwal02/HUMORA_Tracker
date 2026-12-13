@@ -1,3 +1,4 @@
+import { accessLabel, withAccess, type AccountAccess } from './accountAccess';
 import { requestJson } from './apiResponse';
 import { accessKey, cachedProfile, normalizeProfile, workKey, type Profile, announceAccessChange, watchAccess } from './accessSync';
 import { navigation, pageLabels } from './navigation';
@@ -25,14 +26,15 @@ type Project = {
   id: string; name: string; project_key: string; description?: string; status: string;
   start_date?: string; target_date?: string; total_tasks: number; completed_tasks: number;
   blocked_tasks: number; overdue_tasks: number; pending_tasks: number; review_tasks: number;
-  can_manage: boolean; primary_manager_id?: string; primary_manager_name?: string;
+  can_manage: boolean; primary_manager_id?: string; primary_manager_name?: string; primary_manager_access?: AccountAccess;
 };
 const projectStatuses = { planning: 'Planning', active: 'Active', on_hold: 'On hold', completed: 'Completed', archived: 'Archived' };
 const taskStatuses = { todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', changes_required: 'Changes required', done: 'Done', cancelled: 'Cancelled' };
 const dateOnly = (value?: string | null) => value?.slice(0, 10) || '';
 const projectStatus = (value: string) => projectStatuses[value as keyof typeof projectStatuses] ?? value;
 type Task = WorkflowTask & { project_id: string; manager_id?: string; id: string; title: string; description?: string; status: string; priority: string; progress: number; assignee_id?: string; assignee_name?: string; topic_title?: string; node_id?: string; due_date?: string };
-type Member = { id: string; user_id: string; full_name: string; email: string; role: string; project_visibility?: boolean; reporting_manager_id?: string };
+type Member = { id: string; user_id: string; full_name: string; email: string; role: string; project_visibility?: boolean; reporting_manager_id?: string; access_status?: AccountAccess };
+const isProjectManager = (member: Member) => ['owner', 'project_manager'].includes(member.role);
 type Node = { id: string; description?: string; parent_id?: string; node_type: string; title: string; task_count: number; completed_tasks: number };
 
 async function api(path: string, init?: RequestInit) {
@@ -46,12 +48,13 @@ async function api(path: string, init?: RequestInit) {
       window.dispatchEvent(new Event('humora-session-ended'));
     }
   });
-  if (['/auth/me','/auth/login','/auth/signup'].includes(path)) return normalizeProfile(data);
+  if (['/auth/me','/auth/login'].includes(path)) return normalizeProfile(data);
   return data;
 }
 
 type Role = 'admin' | 'reporter' | 'project_manager';
 type AuthUser = { id: string; full_name: string; email: string; workspace_roles: Role[]; can_create_projects?: boolean };
+type ManagedAccount = AuthUser & { access_granted: boolean; disabled: boolean; password_viewable: boolean };
 const roleLabels: Record<Role, string> = { admin: 'Admin', reporter: 'Contributor', project_manager: 'Project Manager' };
 
 const initials = (name = '') => name.split(' ').filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase();
@@ -77,10 +80,9 @@ function App() {
   const loadVersion = useRef(0);
   const [checkingSession, setCheckingSession] = useState(() => !!sessionStorage.getItem(TOKEN_KEY));
   const [resetToken,setResetToken] = useState(() => location.hash.startsWith('#reset=') ? location.hash.slice(7) : undefined);
-  const [authMode, setAuthMode] = useState<'login' | 'signup' | 'forgot' | 'reset'>(resetToken === undefined ? 'login' : 'reset');
+  const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset'>(resetToken === undefined ? 'login' : 'reset');
   const [confirmation,setConfirmation] = useState('');
   const [authNotice,setAuthNotice] = useState('');
-  const [authName, setAuthName] = useState('');
   const [authEmail, setAuthEmail] = useState('');
   const [authPassword, setAuthPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -104,7 +106,8 @@ function App() {
   const [projectId, setProjectId] = useState('');
   const [loadedProjectId, setLoadedProjectId] = useState('');
   const [reviewId, setReviewId] = useState<string>();
-  const [accounts, setAccounts] = useState<AuthUser[]>([]);
+  const [accounts, setAccounts] = useState<ManagedAccount[]>([]);
+  const [accountForm, setAccountForm] = useState<'create' | ManagedAccount | null>(null);
   const project = projects.find(item => item.id === projectId);
   const isAdmin = authUser?.workspace_roles.includes('admin');
   const [tasks, setTasks] = useState<Task[]>([]);
@@ -120,7 +123,7 @@ function App() {
   const [statusFilter, setStatusFilter] = useState('');
   const [taskDue, setTaskDue] = useState('');
   const [error, setError] = useState('');
-  const [modal, setModal] = useState<'task' | 'module' | 'member' | null>(null);
+  const [modal, setModal] = useState<'task' | 'module' | 'member' | 'remove-member' | null>(null);
   const [search, setSearch] = useState('');
   const [editingTask, setEditingTask] = useState<Task | null>(null);
   const [taskTitle, setTaskTitle] = useState('');
@@ -131,6 +134,22 @@ function App() {
   const [editingNode, setEditingNode] = useState<Node | null>(null);
   const [nodeType, setNodeType] = useState('module');
   const [memberEmail, setMemberEmail] = useState('');
+  const [editingMember, setEditingMember] = useState<Member | null>(null);
+  const [memberRole, setMemberRole] = useState('member');
+  const targetMember = editingMember || members.find(member => member.email?.toLowerCase() === memberEmail.trim().toLowerCase());
+  const removingMember = modal === 'remove-member';
+  const needsManagerTransfer = !!targetMember && (removingMember || memberRole !== 'project_manager') &&
+    (targetMember.user_id === project?.primary_manager_id ||
+      members.some(member => member.reporting_manager_id === targetMember.user_id) ||
+      tasks.some(task => task.manager_id === targetMember.user_id));
+  const needsAssigneeTransfer = !!targetMember && (removingMember || memberRole === 'viewer') &&
+    tasks.some(task => task.assignee_id === targetMember.user_id);
+  const unavailableAccounts = new Set(accounts.filter(account => account.disabled || !account.access_granted).map(account => account.id));
+  const replacementMembers = members.filter(member => member.user_id !== targetMember?.user_id &&
+    !accessLabel(member.access_status) && (needsManagerTransfer ? isProjectManager(member) : member.role !== 'viewer'));
+  const managerCandidates = needsManagerTransfer ? accounts.filter(account => account.id !== targetMember?.user_id &&
+    !unavailableAccounts.has(account.id) && account.workspace_roles.includes('project_manager') &&
+    !replacementMembers.some(member => member.user_id === account.id)) : [];
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -158,6 +177,7 @@ function App() {
       setProjects([]);
       setLoadedProjectId('');
       setAccounts([]);
+      setAccountForm(null);
       setTasks([]);
       setMembers([]);
       setNodes([]);
@@ -293,11 +313,28 @@ function App() {
     setError('');
     const settings = { reporter: user.workspace_roles.includes('reporter'), project_manager: user.workspace_roles.includes('project_manager'), can_create_projects: !!user.can_create_projects, [role]: checked };
     try {
-      const updated: AuthUser = await api(`/users/${user.id}/roles`, { method: 'PATCH', body: JSON.stringify(settings) });
+      const updated: ManagedAccount = await api(`/users/${user.id}/roles`, { method: 'PATCH', body: JSON.stringify(settings) });
       announceAccessChange();
       setAccounts(previous => previous.map(account => account.id === updated.id ? updated : account));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update roles');
+    } finally { setSaving(false); }
+  };
+
+  const saveAccount = (updated: ManagedAccount) => {
+    setAccounts(previous => previous.some(account => account.id === updated.id)
+      ? previous.map(account => account.id === updated.id ? updated : account)
+      : [...previous, updated]);
+    announceAccessChange();
+  };
+
+  const updateAccountAccess = async (account: ManagedAccount, settings: { access_granted: boolean } | { disabled: boolean }) => {
+    setSaving(true);
+    setError('');
+    try {
+      saveAccount(await api(`/users/${account.id}`, { method: 'PATCH', body: JSON.stringify(settings) }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not update account access');
     } finally { setSaving(false); }
   };
 
@@ -373,29 +410,44 @@ function App() {
     finally { setSaving(false); }
   };
 
-  const addMember = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!memberEmail.trim()) return;
-    const values = new FormData(e.currentTarget as HTMLFormElement);
-    setSaving(true);
-    try {
-      await api(`/projects/${projectId}/members`, { method: 'POST', body: JSON.stringify({ email: memberEmail, role: values.get('role'), project_visibility: values.get('project_visibility') === 'on', reporting_manager_id: values.get('reporting_manager_id') || null }) });
-      announceAccessChange();
-      setMemberEmail(''); setModal(null);
-      await load();
-    } catch (e) { setError(e instanceof Error ? e.message : 'Could not add member'); }
-    finally { setSaving(false); }
+  const openMemberForm = (member: Member | null, remove = false) => {
+    setError('');
+    setEditingMember(member);
+    setMemberEmail(member?.email || '');
+    setMemberRole(member ? (isProjectManager(member) ? 'project_manager' : member.role) : 'member');
+    setModal(remove ? 'remove-member' : 'member');
   };
 
-  const removeMember = async (member: Member) => {
-    if (!window.confirm(`Remove ${member.full_name} from this project?`)) return;
+  const saveMember = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const values = new FormData(event.currentTarget);
+    const replacement_user_id = values.get('replacement_user_id') || undefined;
+    const memberPath = `/projects/${projectId}/members`;
     setSaving(true);
+    setError('');
     try {
-      await api(`/projects/${projectId}/members/${member.user_id}`, { method: 'DELETE' });
+      if (removingMember && editingMember) {
+        await api(`${memberPath}/${editingMember.user_id}`, {
+          method: 'DELETE', body: JSON.stringify({ replacement_user_id })
+        });
+      } else {
+        await api(memberPath, {
+          method: 'POST',
+          body: JSON.stringify({
+            ...(editingMember ? { user_id: editingMember.user_id } : { email: memberEmail }),
+            role: memberRole,
+            project_visibility: values.get('project_visibility') === 'on',
+            reporting_manager_id: values.get('reporting_manager_id') || null,
+            replacement_user_id
+          })
+        });
+      }
       announceAccessChange();
+      setModal(null);
       await load();
-    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to remove member'); }
-    finally { setSaving(false); }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to update project team');
+    } finally { setSaving(false); }
   };
 
   const selectProject = (id: string) => {
@@ -429,7 +481,7 @@ function App() {
     } finally { setSaving(false); }
   };
 
-  function switchAuth(mode:'login'|'signup'|'forgot') {
+  function switchAuth(mode:'login'|'forgot') {
     setAuthMode(mode);
     setAuthError('');
     setAuthNotice('');
@@ -459,15 +511,12 @@ function App() {
         setAuthNotice('Your password has been reset. Sign in with your new password.');
         return;
       }
-      const body = authMode === 'signup'
-        ? { full_name: authName, email: authEmail, password: authPassword }
-        : { email: authEmail, password: authPassword };
-      const result = await api(`/auth/${authMode}`, {
+      const result = await api('/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ ...body, invitation })
+        body: JSON.stringify({ email: authEmail, password: authPassword, invitation })
       });
       sessionStorage.setItem(TOKEN_KEY, result.token);
-      if (authMode === 'signup' || invitation) announceAccessChange();
+      if (invitation) announceAccessChange();
       setAuthUser(result.user);
       setAuthPassword('');
       if (invitation) clearInvitation();
@@ -534,14 +583,13 @@ function App() {
         <main className="auth-form-panel">
           <div className="auth-card">
             <div className="auth-mobile-brand"><div className="brand-mark"><Command size={19}/></div><b>HUMORA.</b></div>
-            <div className="section-kicker">{authMode === 'login' ? 'WELCOME BACK' : authMode==='signup' ? 'CREATE YOUR ACCOUNT' : 'ACCOUNT RECOVERY'}</div>
-            <h2>{{login:'Sign in to your workspace',signup:'Start working with your team',forgot:'Forgot password?',reset:'Choose a new password'}[authMode]}</h2>
-            <p className="auth-subtitle">{{login:'Enter your details to continue.',signup:'Create an account to access HUMORA.',forgot:'Enter your registered email to request a reset link.',reset:'Use at least 8 characters. Changing your password signs you out on all devices.'}[authMode]}</p>
+            <div className="section-kicker">{authMode === 'login' ? 'WELCOME BACK' : 'ACCOUNT RECOVERY'}</div>
+            <h2>{{login:'Sign in to your workspace',forgot:'Forgot password?',reset:'Choose a new password'}[authMode]}</h2>
+            <p className="auth-subtitle">{{login:'Enter your details to continue.',forgot:'Workspace admins can request a reset link. If you use a staff account, contact your admin.',reset:'Use at least 8 characters. Changing your password signs you out on all devices.'}[authMode]}</p>
             {authNotice && <p role="status" className="auth-notice">{authNotice}</p>}
             {invitation && <div className="auth-switch">Use your invited email to accept. <button type="button" onClick={clearInvitation}>Skip invitation</button></div>}
             {authError && <div role="alert" className="auth-error"><AlertCircle size={16}/><span>{authError}</span></div>}
             <form key={authMode} onSubmit={submitAuth}>
-              {authMode === 'signup' && <Field label="Full name"><input autoFocus required value={authName} onChange={e=>setAuthName(e.target.value)} placeholder="Your full name"/></Field>}
               {authMode!=='reset' && <Field label="Email address"><input required autoComplete="email" type="email"  value={authEmail} onChange={e=>setAuthEmail(e.target.value)} placeholder="you@company.com"/></Field>}
               {authMode!=='forgot' && <>
                   <Field label={authMode==='reset'?'New password':'Password'}>
@@ -554,14 +602,12 @@ function App() {
               </>}
               {authMode==='login' && <button className="forgot-link" type="button" disabled={authLoading} onClick={()=>switchAuth('forgot')}>Forgot password?</button>}
               <button className="button button-primary auth-submit" type="submit" disabled={authLoading}>
-                {authLoading ? 'Please wait…' : {login:'Sign in',signup:'Create account',forgot:'Send reset link',reset:'Reset password'}[authMode]}<ArrowRight size={16}/>
+                {authLoading ? 'Please wait…' : {login:'Sign in',forgot:'Send reset link',reset:'Reset password'}[authMode]}<ArrowRight size={16}/>
               </button>
             </form>
             <div className="auth-switch">
-              {authMode === 'login' ? "Don't have an account?" : authMode==='signup' ? 'Already have an account?' : ''}
-              <button type="button" disabled={authLoading} onClick={()=>switchAuth(authMode==='login'?'signup':'login')}>
-                {authMode==='login'?'Create account':authMode==='signup'?'Sign in':'Back to sign in'}
-              </button>
+              {authMode === 'login' ? 'Need an account? Contact your workspace admin.' :
+                <button type="button" disabled={authLoading} onClick={()=>switchAuth('login')}>Back to sign in</button>}
               {authMode==='reset' && authError && <button type="button" disabled={authLoading} onClick={()=>switchAuth('forgot')}>Request another link</button>}
             </div>
           </div>
@@ -614,13 +660,13 @@ function App() {
               {projects.filter(p=>p.name.toLowerCase().includes(query.trim().toLowerCase())).map(p=>
                 <button key={p.id} onClick={()=>{setQuery('');navigate('Overview');void load(p.id);}}>{p.name}<small>Project</small></button>)}
               {workspaceTasks.filter(t=>[t.title,t.assignee_name,t.manager_name,t.topic_title].join(' ').toLowerCase().includes(query.trim().toLowerCase())).map(t=>
-                <button key={t.id} onClick={()=>{setQuery('');setWorkflow(t);}}>{t.title}<small>{t.project_name} · {t.assignee_name}</small></button>)}
+                <button key={t.id} onClick={()=>{setQuery('');setWorkflow(t);}}>{t.title}<small>{t.project_name} · {withAccess(t.assignee_name || 'Unassigned', t.assignee_access)}</small></button>)}
               <span>No matching results</span>
             </div>}
           </div>
           <div className="top-actions">
-            <button type="button" className="button button-quiet theme-switch" aria-pressed={theme === 'dark'}
-              onClick={()=>setTheme(theme === 'dark' ? 'light' : 'dark')}>Dark mode</button>
+            <button type="button" className="button button-quiet theme-switch"
+              onClick={()=>setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
             <details className="quick" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
               onKeyDown={e=>{if(e.key==='Escape') e.currentTarget.open=false;}}>
               <summary className="button button-primary"><Plus size={15}/>Quick actions</summary>
@@ -705,6 +751,7 @@ function App() {
                 <div className="portfolio-card-header"><span className="role-tag">{item.project_key}</span><span className="project-status">{projectStatus(item.status)}</span></div>
                 <h3>{item.name}</h3>
                 {item.description && <p>{item.description}</p>}
+                {item.primary_manager_name && accessLabel(item.primary_manager_access) && <p>Primary manager · {withAccess(item.primary_manager_name, item.primary_manager_access)}</p>}
                 <div className="progress-track" role="progressbar" aria-label={`${item.name} completion`} aria-valuenow={percent}><span style={{width: `${percent}%`}}/></div>
                 <p>{item.completed_tasks} of {item.total_tasks} done · {item.blocked_tasks} blocked · {item.overdue_tasks} overdue</p>
                 {item.target_date && <p>Target {dateOnly(item.target_date)}</p>}
@@ -714,7 +761,9 @@ function App() {
             {!projects.length && <EmptyState text={loading ? 'Loading projects…' : 'No projects are available to your account.'}/>}
           </section>}
           {active === 'Access' && isAdmin && <section className="panel full-panel">
-            <div className="panel-heading"><h2>Workspace access</h2></div>
+            <div className="panel-heading"><h2>Workspace access</h2>
+              <button className="button button-primary" disabled={saving || loading} onClick={() => setAccountForm('create')}><UserRoundPlus size={16}/> Create user</button>
+            </div>
             <div className="team-grid">{[...accounts].sort((a,b) => Number(b.id === reviewId) - Number(a.id === reviewId)).map(account => <div className="team-card" key={account.id}>
               {account.id === reviewId && <span className="role-tag">Selected account</span>}
               <h3>{account.full_name}</h3><p>{account.email}</p>
@@ -726,6 +775,14 @@ function App() {
               {account.workspace_roles.includes('project_manager') && <label><input type="checkbox"
                 checked={!!account.can_create_projects} disabled={saving || loading}
                 onChange={event => updateRoles(account, 'can_create_projects', event.target.checked)}/> Can create projects</label>}
+              {!account.workspace_roles.includes('admin') && <>
+                <p>{account.disabled ? 'Disabled' : account.access_granted ? 'Access granted' : 'Access revoked'}</p>
+                <div className="account-actions">
+                  <button className="button button-outline" disabled={saving || loading} onClick={() => setAccountForm(account)}>Manage password</button>
+                  <button className="button button-quiet" disabled={saving || loading} onClick={() => updateAccountAccess(account, { access_granted: !account.access_granted })}>{account.access_granted ? 'Revoke access' : 'Grant access'}</button>
+                  <button className="button button-quiet" disabled={saving || loading} onClick={() => updateAccountAccess(account, { disabled: !account.disabled })}>{account.disabled ? 'Enable user' : 'Disable user'}</button>
+                </div>
+              </>}
             </div>)}</div>
           </section>}
           {projectPage && !project && <section className="panel full-panel">
@@ -738,6 +795,7 @@ function App() {
             <div><div className="eyebrow">{project.project_key} · {projectStatus(project.status)}</div>
               <h1>{project.name}</h1>
               {project.description && <p className="intro">{project.description}</p>}
+              {project.primary_manager_name && accessLabel(project.primary_manager_access) && <p>Primary manager · {withAccess(project.primary_manager_name, project.primary_manager_access)}</p>}
             </div>
             <div className="welcome-actions">{canEditProject && <button className="button button-quiet" onClick={() => { setError(''); setProjectForm({ existing: project }); }}>Edit project</button>}<button className="button button-quiet" disabled={loading} onClick={() => load()}><RefreshCw size={16}/> Refresh</button>{canManage && <button className="button button-primary" onClick={() => openTaskForm()}><Plus size={17}/> Create task</button>}</div>
           </section>
@@ -780,7 +838,7 @@ function App() {
             </section>
             <section className="bottom-grid">
               <div className="panel team-panel"><div className="panel-heading"><div><div className="section-kicker">PEOPLE MAKE PROGRESS</div><h2>Project team</h2></div>{canEditProject && <button className="text-button" onClick={() => navigate('Team')}>Manage team <ArrowRight size={15}/></button>}</div>
-                <div className="team-list">{members.slice(0,4).map((m,i)=><div className="team-member" key={m.id}><div className={`avatar avatar-${palette[i%palette.length]}`}>{initials(m.full_name)}</div><div className="member-info"><b>{m.full_name}</b><small>{m.email}</small></div><span className="role-tag">{m.role.replace('_',' ')}</span></div>)}{!members.length&&<EmptyState text="No teammates have been added."/>}</div>
+                <div className="team-list">{members.slice(0,4).map((m,i)=><div className="team-member" key={m.id}><div className={`avatar avatar-${palette[i%palette.length]}`}>{initials(m.full_name)}</div><div className="member-info"><b>{withAccess(m.full_name, m.access_status)}</b><small>{m.email}</small></div><span className="role-tag">{m.role.replace('_',' ')}</span></div>)}{!members.length&&<EmptyState text="No teammates have been added."/>}</div>
               </div>
               <div className="panel pulse-panel"><div className="panel-heading"><div><div className="section-kicker">PROJECT HEALTH</div><h2>Delivery pulse</h2></div><span className="pulse-badge"><span/> Live</span></div><div className="pulse-score"><strong>{progress}</strong><span>%</span><div><b>Completion</b><small>Based on completed tasks</small></div></div><div className="pulse-footer"><span><i className="legend-dot done"/>Completed <b>{completed}</b></span><span><i className="legend-dot open"/>Remaining <b>{activeTotal-completed}</b></span></div></div>
             </section>
@@ -799,7 +857,7 @@ function App() {
                 {column.map(task => <article className="board-task" key={task.id}>
                   <h4>{task.title}</h4>
                   {personalList && <p>{task.project_name}</p>}
-                  <p>{task.assignee_name || 'Unassigned'}{task.due_date && ` · Due ${dateOnly(task.due_date)}`}</p>
+                  <p>{withAccess(task.assignee_name || 'Unassigned', task.assignee_access)}{task.due_date && ` · Due ${dateOnly(task.due_date)}`}</p>
                   {task.description && <p>{task.description}</p>}
                   <span className={`priority priority-${task.priority}`}>{task.priority}</span>
                   <div className="tracker-actions"><button className="button button-outline" onClick={() => setWorkflow(task)}>Open task</button></div>
@@ -812,15 +870,33 @@ function App() {
 
           {active === 'Modules' && <section className="panel full-panel"><div className="panel-heading"><div><div className="section-kicker">PRODUCT STRUCTURE</div><h2>Modules & topics</h2></div>{canManage && <button className="button button-primary" onClick={() => openNodeForm()}><Plus size={16}/> Add node</button>}</div><div className="module-cards">{nodes.map((n,i)=><div className="module-card" key={n.id}><div className={`module-glyph glyph-${i%4}`}><Layers3 size={18}/></div><span className="node-type">{n.node_type}</span><h3>{canManage ? <button className="task-edit-link" onClick={() => openNodeForm(n)}>{n.title}</button> : n.title}</h3><p>{n.completed_tasks} of {n.task_count} tasks complete</p><div className="module-bar"><span style={{width:`${n.task_count ? n.completed_tasks/n.task_count*100 : 0}%`}}/></div></div>)}</div></section>}
 
-          {active === 'Team' && canEditProject && <section className="panel full-panel"><div className="panel-heading"><div><div className="section-kicker">COLLABORATION</div><h2>Project team</h2></div>{canManage && <button className="button button-primary" onClick={() => setModal('member')}><UserRoundPlus size={16}/> Add member</button>}</div><div className="team-grid">{members.map((m,i)=><div className="team-card" key={m.id}><div className={`avatar avatar-${palette[i%palette.length]}`}>{initials(m.full_name)}</div><h3>{m.full_name}</h3><p>{m.email}</p><span className="role-tag">{m.role.replace('_',' ')}</span>
-            {canManage && m.user_id !== project.primary_manager_id && (isAdmin || !['owner','project_manager'].includes(m.role)) &&
-              <button className="button button-quiet" disabled={saving} onClick={() => removeMember(m)}>Remove</button>}
-          </div>)}</div></section>}
+          {active === 'Team' && canEditProject && <section className="panel full-panel">
+            <div className="panel-heading"><h2>Project team</h2>
+              {canManage && <button className="button button-primary" onClick={() => openMemberForm(null)}><UserRoundPlus size={16}/> Add member</button>}
+            </div>
+            <TeamHierarchy members={members} primaryManagerId={project.primary_manager_id}/>
+            <div className="team-grid">{members.map((member, index) => {
+              const primary = member.user_id === project.primary_manager_id;
+              const editable = canManage && (isAdmin || (!primary && !isProjectManager(member)));
+              return <div className="team-card" key={member.id}>
+                <div className={`avatar avatar-${palette[index % palette.length]}`}>{initials(member.full_name)}</div>
+                <h3>{withAccess(member.full_name, member.access_status)}</h3><p>{member.email}</p>
+                <span className="role-tag">{primary ? 'Primary manager' : isProjectManager(member) ? 'Delegated manager' : member.role === 'member' ? 'Contributor' : member.role}</span>
+                {editable && <div className="account-actions">
+                  <button className="button button-quiet" disabled={saving} onClick={() => openMemberForm(member)}>Edit</button>
+                  <button className="button button-quiet" disabled={saving} onClick={() => openMemberForm(member, true)}>Remove</button>
+                </div>}
+              </div>;
+            })}</div>
+          </section>}
           </>}
 
         </div>
       </main>
 
+      {active === 'Access' && isAdmin && accountForm && <AccountDialog
+        account={accountForm === 'create' ? undefined : accountForm}
+        onClose={() => setAccountForm(null)} onSave={saveAccount}/>}
       {(canManageWorkspace || canEditProject) && projectForm && <div className="modal-backdrop"><div className="modal" role="dialog" aria-modal="true" aria-label={projectForm.existing ? 'Edit project' : 'Create project'}>
         <div className="modal-head"><h2>{projectForm.existing ? 'Edit project' : 'Create project'}</h2><button className="icon-button" aria-label="Close" disabled={saving} onClick={() => setProjectForm(null)}><X size={18}/></button></div>
         {error && <div className="auth-error" role="alert">{error}</div>}
@@ -839,8 +915,8 @@ function App() {
           </div>
           {isAdmin && <Field label="Primary manager"><select name="primary_manager_id" required defaultValue={projectForm.existing?.primary_manager_id || ''}>
             <option value="">Select a manager</option>
-            {accounts.filter(account => account.workspace_roles.includes('project_manager') || account.id === projectForm.existing?.primary_manager_id).map(account =>
-              <option value={account.id} key={account.id}>{account.full_name}</option>)}
+            {accounts.filter(account => (!unavailableAccounts.has(account.id) && account.workspace_roles.includes('project_manager')) || account.id === projectForm.existing?.primary_manager_id).map(account =>
+              <option value={account.id} key={account.id}>{withAccess(account.full_name, account.disabled ? 'disabled' : !account.access_granted ? 'revoked' : 'active')}</option>)}
           </select></Field>}
           <ModalActions onCancel={() => setProjectForm(null)} saving={saving} label="Save project"/>
         </form>
@@ -852,11 +928,14 @@ function App() {
         } : undefined}
         request={api} otherTasks={workspaceTasks.filter(task => task.project_id === workflow.project_id)} onClose={() => setWorkflow(null)} onChange={() => { announceAccessChange(); void load(); }}/>}
       {canManage && modal && <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget && !saving) setModal(null); }}><div className="modal" role="dialog" aria-modal="true" aria-labelledby="task-modal-title">
-        <div className="modal-head"><div><div className="section-kicker">HUMORA WORKSPACE</div><h2 id="task-modal-title">{modal === 'task' ? (editingTask ? 'Edit task' : 'Create a task') : modal === 'module' ? (editingNode ? 'Edit hierarchy node' : 'Add a hierarchy node') : 'Add a teammate'}</h2></div>{canManage && <button className="icon-button" aria-label="Close" disabled={saving} onClick={() => setModal(null)}><X size={18}/></button>}</div>
+        <div className="modal-head"><div><div className="section-kicker">HUMORA WORKSPACE</div><h2 id="task-modal-title">{modal === 'task' ? (editingTask ? 'Edit task' : 'Create a task') : modal === 'module' ? (editingNode ? 'Edit hierarchy node' : 'Add a hierarchy node') : removingMember ? 'Remove team member' : editingMember ? 'Edit team member' : 'Add a teammate'}</h2></div>{canManage && <button className="icon-button" aria-label="Close" disabled={saving} onClick={() => setModal(null)}><X size={18}/></button>}</div>
         {error && <div className="auth-error" role="alert">{error}</div>}
-        {modal === 'task' && <form onSubmit={saveTask}><Field label="Task title"><input autoFocus required maxLength={220} value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="e.g. Design employee directory"/></Field><Field label="Description"><textarea value={taskDescription} onChange={e=>setTaskDescription(e.target.value)} placeholder="What needs to be done?"/></Field><div className="form-two"><Field label="Priority"><select value={taskPriority} onChange={e=>setTaskPriority(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></Field><Field label="Assign to"><select required={!editingTask || !!editingTask.assignee_id} value={taskAssignee} onChange={e=>setTaskAssignee(e.target.value)}><option value="">Select an assignee</option>{members.filter(member => member.role !== 'viewer').map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select></Field></div><Field label="Module / topic"><select value={taskNode} onChange={e=>setTaskNode(e.target.value)}><option value="">Not linked</option>{nodes.map(n=><option key={n.id} value={n.id}>{n.title} · {n.node_type}</option>)}</select></Field><Field label="Responsible manager"><select value={taskManager} onChange={event => setTaskManager(event.target.value)}>
-          <option value="">{editingTask ? 'Keep current manager' : 'Use reporting manager'}</option>{members.filter(member => ['owner','project_manager'].includes(member.role)).map(member =>
-            <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}
+        {modal === 'task' && <form onSubmit={saveTask}><Field label="Task title"><input autoFocus required maxLength={220} value={taskTitle} onChange={e=>setTaskTitle(e.target.value)} placeholder="e.g. Design employee directory"/></Field><Field label="Description"><textarea value={taskDescription} onChange={e=>setTaskDescription(e.target.value)} placeholder="What needs to be done?"/></Field><div className="form-two"><Field label="Priority"><select value={taskPriority} onChange={e=>setTaskPriority(e.target.value)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></Field><Field label="Assign to"><select required={!editingTask || !!editingTask.assignee_id} value={taskAssignee} onChange={e=>setTaskAssignee(e.target.value)}><option value="">Select an assignee</option>{members.filter(member => member.role !== 'viewer' &&
+          (!accessLabel(member.access_status) || member.user_id === editingTask?.assignee_id)).map(member =>
+          <option key={member.user_id} value={member.user_id} disabled={!!accessLabel(member.access_status) && taskAssignee !== member.user_id}>{withAccess(member.full_name, member.access_status)}</option>)}</select></Field></div><Field label="Module / topic"><select value={taskNode} onChange={e=>setTaskNode(e.target.value)}><option value="">Not linked</option>{nodes.map(n=><option key={n.id} value={n.id}>{n.title} · {n.node_type}</option>)}</select></Field><Field label="Responsible manager"><select value={taskManager} onChange={event => setTaskManager(event.target.value)}>
+          <option value="">{editingTask ? 'Keep current manager' : 'Use reporting manager'}</option>{members.filter(member => isProjectManager(member) &&
+            (!accessLabel(member.access_status) || member.user_id === editingTask?.manager_id)).map(member =>
+            <option key={member.user_id} value={member.user_id} disabled={!!accessLabel(member.access_status) && taskManager !== member.user_id}>{withAccess(member.full_name, member.access_status)}</option>)}
         </select></Field><Field label="Due date"><input required={!editingTask || !!editingTask.due_date} type="date" value={taskDue} onChange={e => setTaskDue(e.target.value)}/></Field>
         {editingTask && taskDue !== dateOnly(editingTask.due_date) && <Field label="Deadline change reason"><textarea required maxLength={2000} value={deadlineReason} onChange={event => setDeadlineReason(event.target.value)}/></Field>}<ModalActions onCancel={()=>setModal(null)} saving={saving} label={editingTask ? 'Save task' : 'Create task'}/></form>}
         {modal === 'module' && <form onSubmit={saveNode}>
@@ -871,16 +950,77 @@ function App() {
           </select></Field>}
           <ModalActions onCancel={() => setModal(null)} saving={saving} label="Save node"/>
         </form>}
-        {modal === 'member' && <form onSubmit={addMember}><Field label="Registered email address"><input required type="email" value={memberEmail} onChange={e=>setMemberEmail(e.target.value)} placeholder="priya@company.com"/></Field><Field label="Project role"><select name="role"><option value="member">Contributor</option><option value="viewer">Viewer</option>
-          {isAdmin && <option value="project_manager">Delegated manager</option>}</select></Field>
-          <label><input type="checkbox" name="project_visibility"/> Can view other tasks in this project</label>
-          <Field label="Reporting manager for contributors"><select name="reporting_manager_id"><option value="">Use project primary manager</option>
-            {members.filter(member => ['owner','project_manager'].includes(member.role)).map(member =>
-              <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}
-          </select></Field><ModalActions onCancel={()=>setModal(null)} saving={saving} label="Add teammate"/></form>}
+        {(modal === 'member' || removingMember) && <form onSubmit={saveMember}>
+          {editingMember ? <p>{editingMember.full_name} · {editingMember.email}</p> :
+            <Field label="Registered email address"><input required type="email" value={memberEmail} onChange={event => setMemberEmail(event.target.value)} placeholder="priya@company.com"/></Field>}
+          {!removingMember && <>
+            <Field label="Project role"><select value={memberRole} onChange={event => setMemberRole(event.target.value)}>
+              <option value="member">Contributor</option><option value="viewer">Viewer</option>
+              {['developer', 'designer', 'qa', 'analyst'].includes(memberRole) && <option value={memberRole}>{memberRole}</option>}
+              {isAdmin && <option value="project_manager">Project manager</option>}
+            </select></Field>
+            <label><input type="checkbox" name="project_visibility" defaultChecked={editingMember?.project_visibility}/> Can view other tasks in this project</label>
+            {memberRole !== 'viewer' && memberRole !== 'project_manager' && <Field label="Reporting manager">
+              <select name="reporting_manager_id" defaultValue={editingMember?.reporting_manager_id || ''}>
+                <option value="">Use project primary manager</option>
+                {members.filter(member => member.user_id !== targetMember?.user_id && isProjectManager(member) &&
+                  (!accessLabel(member.access_status) || member.user_id === targetMember?.reporting_manager_id)).map(member =>
+                  <option key={member.user_id} value={member.user_id} disabled={!!accessLabel(member.access_status) && member.user_id !== editingMember?.reporting_manager_id}>{withAccess(member.full_name, member.access_status)}</option>)}
+              </select>
+            </Field>}
+          </>}
+          {(needsManagerTransfer || needsAssigneeTransfer) && <>
+            <Field label={needsManagerTransfer ? 'Replacement manager' : 'Replacement assignee'}>
+              <select required name="replacement_user_id" defaultValue="">
+                <option value="">Select a replacement</option>
+                {replacementMembers.map(member => <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}
+                {managerCandidates.map(account => <option key={account.id} value={account.id}>{account.full_name} · Make project manager</option>)}
+              </select>
+            </Field>
+            {needsManagerTransfer && <p>Transfers manager responsibilities, including primary ownership and reporting lines where applicable.{needsAssigneeTransfer && ' Assigned tasks also transfer.'}</p>}
+            {!replacementMembers.length && !managerCandidates.length && <p>{needsManagerTransfer ?
+              'Give another active account the Project Manager workspace role or enable an existing project manager first.' :
+              'Add another working teammate before transferring tasks.'}</p>}
+          </>}
+          <ModalActions onCancel={() => setModal(null)} saving={saving} label={removingMember ? 'Remove member' : editingMember ? 'Save member' : 'Add teammate'}/>
+        </form>}
       </div></div>}
     </div>
   );
+}
+
+function TeamHierarchy({ members, primaryManagerId }: { members: Member[]; primaryManagerId?: string }) {
+  const primary = members.find(member => member.user_id === primaryManagerId);
+  const managers = members.filter(member => member !== primary && isProjectManager(member));
+  const contributors = members.filter(member => member !== primary && !isProjectManager(member) && member.role !== 'viewer');
+  const viewers = members.filter(member => member !== primary && member.role === 'viewer');
+  const managerIds = new Set(managers.map(member => member.user_id));
+  const directReports = contributors.filter(member => !member.reporting_manager_id || !managerIds.has(member.reporting_manager_id));
+
+  const person = (member: Member, role: string) => <div className="hierarchy-person">
+    <span className="avatar avatar-mint mini-avatar" aria-hidden="true">{initials(member.full_name)}</span>
+    <div><strong>{member.full_name}</strong><small>{withAccess(role, member.access_status)}</small></div>
+  </div>;
+
+  return <section className="team-hierarchy" aria-label="Team hierarchy">
+    <h3>Team hierarchy</h3>
+    {primary ? person(primary, 'Primary manager') : <p>No primary manager assigned</p>}
+    {(directReports.length > 0 || managers.length > 0) && <ul className="hierarchy-branches">
+      {directReports.map(member => <li key={member.id}>{person(member, 'Contributor')}</li>)}
+      {managers.map(manager => {
+        const reports = contributors.filter(member => member.reporting_manager_id === manager.user_id);
+        return <li key={manager.id}>
+          {person(manager, 'Delegated manager')}
+          {reports.length > 0 && <ul className="hierarchy-branches">
+            {reports.map(report => <li key={report.id}>{person(report, 'Contributor')}</li>)}
+          </ul>}
+        </li>;
+      })}
+    </ul>}
+    {viewers.length > 0 && <ul className="hierarchy-viewers" aria-label="Project viewers">
+      {viewers.map(member => <li key={member.id}>{person(member, 'Viewer')}</li>)}
+    </ul>}
+  </section>;
 }
 
 function StatCard({title,value,note,icon,tone,trend}:{title:string;value:string;note:string;icon:React.ReactNode;tone:string;trend:string}) {
@@ -888,9 +1028,67 @@ function StatCard({title,value,note,icon,tone,trend}:{title:string;value:string;
 }
 function TaskRow({task,members,onStatus}:{task:Task;members:Member[];onStatus?:()=>void}) {
   const name = task.assignee_name || members.find(m=>m.user_id===task.assignee_id)?.full_name;
-  return <div className="task-row"><div className="task-title-cell"><span aria-hidden="true" className={`task-check ${task.status==='done'?'checked':''}`}>{task.status==='done'?<Check size={12}/>:null}</span><div><button className="task-edit-link" onClick={onStatus}>{task.title}</button><small>{[task.topic_title || task.project_name, task.due_date && "Due " + dateOnly(task.due_date), task.progress + "%"].filter(Boolean).join(" · ")}</small></div></div><div className="assignee-cell">{name?<><span className="avatar avatar-mint mini-avatar">{initials(name)}</span><span>{name.split(' ')[0]}</span></>:<span className="unassigned">Unassigned</span>}</div><div><span className={`priority priority-${task.priority}`}>{task.priority}</span></div><div><button className={`status status-${task.status}`} onClick={onStatus} disabled={!onStatus}><span/>{taskStatuses[task.status as keyof typeof taskStatuses]}</button></div></div>;
+  return <div className="task-row"><div className="task-title-cell"><span aria-hidden="true" className={`task-check ${task.status==='done'?'checked':''}`}>{task.status==='done'?<Check size={12}/>:null}</span><div><button className="task-edit-link" onClick={onStatus}>{task.title}</button><small>{[task.topic_title || task.project_name, task.due_date && "Due " + dateOnly(task.due_date), task.progress + "%"].filter(Boolean).join(" · ")}</small></div></div><div className="assignee-cell">{name?<><span className="avatar avatar-mint mini-avatar">{initials(name)}</span><span>{withAccess(name.split(' ')[0], task.assignee_access)}</span></>:<span className="unassigned">Unassigned</span>}</div><div><span className={`priority priority-${task.priority}`}>{task.priority}</span></div><div><button className={`status status-${task.status}`} onClick={onStatus} disabled={!onStatus}><span/>{taskStatuses[task.status as keyof typeof taskStatuses]}</button></div></div>;
 }
 function Field({label,children}:{label:string;children:React.ReactNode}) { return <label className="field"><span>{label}</span>{children}</label>; }
+function AccountDialog({ account, onClose, onSave }: {
+  account?: ManagedAccount; onClose: () => void; onSave: (account: ManagedAccount) => void;
+}) {
+  const [password, setPassword] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const title = account ? 'Manage password' : 'Create user';
+
+  async function reveal() {
+    if (!account) return;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await api(`/users/${account.id}/password/reveal`, { method: 'POST' });
+      setPassword(result.password);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not view password');
+    } finally { setBusy(false); }
+  }
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    setBusy(true);
+    setError('');
+    setPassword(undefined);
+    try {
+      const updated = await api(account ? `/users/${account.id}` : '/users', {
+        method: account ? 'PATCH' : 'POST', body: JSON.stringify(data)
+      });
+      onSave(updated);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save account');
+    } finally { setBusy(false); }
+  }
+
+  return <div className="modal-backdrop"><div className="modal" role="dialog" aria-modal="true" aria-label={title}>
+    <div className="modal-head"><h2>{title}</h2><button className="icon-button" disabled={busy} aria-label="Close" onClick={onClose}><X size={18}/></button></div>
+    {error && <div className="auth-error" role="alert">{error}</div>}
+    {account && <>
+      <p>{account.full_name} · {account.email}</p>
+      {account.password_viewable ? <div className="account-actions">
+        <button className="button button-outline" disabled={busy} onClick={() => password === undefined ? void reveal() : setPassword(undefined)}>{password === undefined ? 'View password' : 'Hide password'}</button>
+        {password !== undefined && <Field label="Current password"><input value={password} readOnly autoComplete="off"/></Field>}
+      </div> : <p>Set a new password to make it viewable here.</p>}
+    </>}
+    <form onSubmit={submit}>
+      {!account && <>
+        <Field label="Full name"><input name="full_name" autoFocus required maxLength={160}/></Field>
+        <Field label="Email address"><input name="email" type="email" required maxLength={255}/></Field>
+      </>}
+      <Field label={account ? 'New password' : 'Password'}><input name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={1024}/></Field>
+      <ModalActions onCancel={onClose} saving={busy} label={account ? 'Change password' : 'Create user'}/>
+    </form>
+  </div></div>;
+}
+
 function ModalActions({onCancel,saving,label}:{onCancel:()=>void;saving:boolean;label:string}) { return <div className="modal-actions"><button type="button" className="button button-quiet" disabled={saving} onClick={onCancel}>Cancel</button><button type="submit" className="button button-primary" disabled={saving}>{saving?'Saving…':label}</button></div>; }
 function EmptyState({text}:{text:string}) { return <div className="empty-state"><CircleDot size={20}/><span>{text}</span></div>; }
 

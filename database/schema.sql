@@ -5,6 +5,9 @@ CREATE TABLE users (
   full_name VARCHAR(160) NOT NULL,
   email VARCHAR(255) NOT NULL UNIQUE,
   password_hash TEXT,
+  managed_password TEXT,
+  access_granted BOOLEAN NOT NULL DEFAULT TRUE,
+  disabled BOOLEAN NOT NULL DEFAULT FALSE,
   avatar_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

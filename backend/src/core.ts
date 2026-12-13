@@ -6,6 +6,8 @@ export const workspaceId = '00000000-0000-4000-8000-000000000001';
 export type WorkspaceRole = 'admin' | 'reporter' | 'project_manager';
 export type User = { id: string; full_name: string; email: string; workspace_roles: WorkspaceRole[]; can_create_projects: boolean };
 export const userFields = 'id, full_name, email, workspace_roles, can_create_projects';
+export const accountAccessStatus = (alias: string) =>
+  `CASE WHEN ${alias}.disabled THEN 'disabled' WHEN NOT ${alias}.access_granted THEN 'revoked' WHEN ${alias}.id IS NOT NULL THEN 'active' END`;
 export const isAdmin = (user: User) => user.workspace_roles.includes('admin');
 export const canCreateProject = (user: User) => isAdmin(user) || user.workspace_roles.includes('project_manager') && user.can_create_projects;
 export const validId = (value: unknown): value is string =>
@@ -51,7 +53,7 @@ export const write = (fn: (req: Request, res: Response, db: PoolClient) => Promi
       if (res.locals.user) {
         const { rows: [user] } = await db.query<User>(
           `SELECT u.id,u.full_name,u.email,u.workspace_roles,u.can_create_projects FROM users u
-           JOIN auth_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now()`,
+           JOIN auth_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.access_granted AND NOT u.disabled`,
           [res.locals.tokenHash]);
         requireThat(user, 401, 'Sign in to continue');
         res.locals.user = user;

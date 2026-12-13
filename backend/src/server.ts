@@ -1,3 +1,4 @@
+import { decryptPassword, encryptPassword, verifyManagedPassword } from './managed-password';
 import { registerRecovery } from './recovery';
 import { describeActivity } from './activity';
 import { notifyRegistration } from './monitoring';
@@ -7,11 +8,11 @@ import crypto from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { pool } from './db';
 import {
-  workspaceId, isAdmin, canCreateProject, validId, validDate, note, audit, read, write, requireThat,
+  workspaceId, accountAccessStatus, isAdmin, canCreateProject, validId, validDate, note, audit, read, write, requireThat,
   HttpError, projectScope, projectAccess, overdue, activeTask, userFields,
   type User, type WorkspaceRole
 } from './core';
-import { registerTasks } from './tasks';
+import { applyTaskChanges, registerTasks } from './tasks';
 import { registerMonitoring } from './monitoring-api';
 
 const app = express();
@@ -46,7 +47,9 @@ async function profile(db: Pick<PoolClient, 'query'>, user: User) {
     `SELECT p.id AS project_id,p.can_manage,p.can_view_all,m.role,m.reporting_manager_id,
        tracker_today()::text AS workspace_day,
        (SELECT a.id FROM activity_logs a
-        WHERE a.project_id=p.id AND a.entity_type NOT IN ('notification','security','auth')
+        WHERE (a.project_id=p.id OR (a.action='account_access_changed' AND EXISTS (
+          SELECT 1 FROM project_members affected WHERE affected.project_id=p.id AND affected.user_id=a.entity_id
+        ))) AND a.entity_type NOT IN ('notification','security','auth')
           AND (p.can_view_all OR a.task_id IS NULL OR EXISTS (
             SELECT 1 FROM tasks t WHERE t.id=a.task_id AND t.project_id=p.id AND t.assignee_id=$1
           ) OR (a.action='task_reassigned' AND a.previous_values->>'assignee_id'=$1::uuid::text))
@@ -74,7 +77,7 @@ async function acceptInvite(db: PoolClient, res: express.Response, user: User, t
     [tokenHash(token), user.email]);
   requireThat(invite, 403, 'Invitation is unavailable for this account');
   if (invite.project_id) {
-    const { rows: [inviter] } = await db.query<User>(`SELECT ${userFields} FROM users WHERE id=$1`, [invite.invited_by]);
+    const { rows: [inviter] } = await db.query<User>(`SELECT ${userFields} FROM users WHERE id=$1 AND access_granted AND NOT disabled`, [invite.invited_by]);
     const scope = inviter && await db.query(`SELECT 1 FROM (${projectScope}) p WHERE p.id=$3 AND p.can_manage`,
       [inviter.id,isAdmin(inviter),invite.project_id]);
     requireThat(scope?.rowCount, 403, 'Invitation is no longer authorized');
@@ -94,32 +97,19 @@ async function acceptInvite(db: PoolClient, res: express.Response, user: User, t
   await audit(db, res, { type: 'invitation', id: invite.id, project: invite.project_id, action: 'invitation_accepted' });
 }
 
-app.post('/api/auth/signup', write(async (req, res, db) => {
-  const { full_name, email, password, invitation } = req.body ?? {};
-  requireThat(typeof full_name === 'string' && full_name.trim().length > 0 && full_name.trim().length <= 160 &&
-    typeof email === 'string' && email.trim().length <= 255 && /^\S+@\S+\.\S+$/.test(email.trim()) &&
-    typeof password === 'string' && password.length >= 8 && password.length <= 1024, 400, 'Enter a name, email and password of 8 to 1024 characters');
-  const { rows: [user] } = await db.query<User>(
-    `INSERT INTO users(full_name,email,password_hash)
-     SELECT $1,$2::text,$3 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=$2::text)
-     ON CONFLICT(email) DO NOTHING RETURNING ${userFields}`, [full_name.trim(), email.trim().toLowerCase(), hashPassword(password)]);
-  requireThat(user, 409, 'An account with this email already exists');
-  res.locals.user = user;
-  if (invitation) await acceptInvite(db, res, user, invitation);
-  await notifyRegistration(db, user);
-  return startSession(db, res, user, 'signed_up');
-}, 201));
-
 app.post('/api/auth/login', write(async (req, res, db) => {
   const { email, password, invitation } = req.body ?? {};
   requireThat(typeof email === 'string' && email.trim() && typeof password === 'string' &&
     password.length > 0 && password.length <= 1024, 400, 'Enter an email and password');
-  const { rows } = await db.query<User & { password_hash: string | null }>(
-    `SELECT ${userFields},password_hash FROM users WHERE lower(email)=lower($1)`, [email.trim()]);
+  const { rows } = await db.query<User & { password_hash: string | null; managed_password: string | null }>(
+    `SELECT ${userFields},password_hash,managed_password FROM users
+     WHERE lower(email)=lower($1) AND access_granted AND NOT disabled FOR UPDATE`, [email.trim()]);
   const account = rows[0];
-  requireThat(rows.length === 1 && account.password_hash && verifyPassword(password, account.password_hash),
+  requireThat(rows.length === 1 && (account.managed_password
+    ? verifyManagedPassword(password, account.managed_password, account.email)
+    : account.password_hash && verifyPassword(password, account.password_hash)),
     401, 'Invalid email or password');
-  const { password_hash, ...user } = account;
+  const { password_hash, managed_password, ...user } = account;
   res.locals.user = user;
   if (invitation) await acceptInvite(db, res, user, invitation);
   return startSession(db, res, user, 'signed_in');
@@ -136,7 +126,7 @@ app.use('/api', read(async (req, res, next) => {
   const hash = tokenHash(token);
   const { rows: [user] } = await pool.query<User>(
     `SELECT u.id,u.full_name,u.email,u.workspace_roles,u.can_create_projects FROM auth_sessions s JOIN users u ON u.id=s.user_id
-     WHERE s.token_hash=$1 AND s.expires_at>now()`, [hash]);
+     WHERE s.token_hash=$1 AND s.expires_at>now() AND u.access_granted AND NOT u.disabled`, [hash]);
   requireThat(user, 401, 'Your session has expired. Sign in again.');
   res.locals.user = user;
   res.locals.tokenHash = hash;
@@ -150,9 +140,72 @@ app.post('/api/auth/logout', write(async (_req, res, db) => {
   return { ok: true };
 }));
 
+const accountFields = `${userFields}, access_granted, disabled, managed_password IS NOT NULL AS password_viewable`;
+
 app.get('/api/users', read(async (_req, res) => {
   requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
-  res.json((await pool.query(`SELECT ${userFields} FROM users ORDER BY full_name,email`)).rows);
+  res.json((await pool.query(`SELECT ${accountFields} FROM users ORDER BY full_name,email`)).rows);
+}));
+
+app.post('/api/users', write(async (req, res, db) => {
+  requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
+  const { full_name, email, password } = req.body ?? {};
+  requireThat(typeof full_name === 'string' && full_name.trim().length > 0 && full_name.trim().length <= 160 &&
+    typeof email === 'string' && email.trim().length <= 255 && /^\S+@\S+\.\S+$/.test(email.trim()) &&
+    typeof password === 'string' && password.length >= 8 && password.length <= 1024, 400, 'Enter a name, email and password of 8 to 1024 characters');
+  const address = email.trim().toLowerCase();
+  const { rows: [user] } = await db.query<User>(
+    `INSERT INTO users(full_name,email,managed_password)
+     SELECT $1,$2::text,$3 WHERE NOT EXISTS (SELECT 1 FROM users WHERE lower(email)=$2::text)
+     ON CONFLICT(email) DO NOTHING RETURNING ${accountFields}`, [full_name.trim(), address, encryptPassword(password, address)]);
+  requireThat(user, 409, 'An account with this email already exists');
+  await audit(db, res, { type: 'user', id: user.id, action: 'account_created' });
+  await notifyRegistration(db, user);
+  return user;
+}, 201));
+
+app.post('/api/users/:userId/password/reveal', write(async (req, res, db) => {
+  requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
+  requireThat(validId(req.params.userId), 400, 'Provide a valid user ID');
+  const { rows: [account] } = await db.query(
+    "SELECT id,email,managed_password FROM users WHERE id=$1 AND workspace_roles<>ARRAY['admin'] FOR UPDATE",
+    [req.params.userId]);
+  requireThat(account?.managed_password, 404, 'Set a new password for this account before viewing it');
+  const password = decryptPassword(account.managed_password, account.email);
+  await audit(db, res, { type: 'user', id: account.id, action: 'password_viewed' });
+  res.set('Cache-Control', 'no-store');
+  return { password };
+}));
+
+app.patch('/api/users/:userId', write(async (req, res, db) => {
+  requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
+  const { password, access_granted, disabled } = req.body ?? {};
+  requireThat(validId(req.params.userId) &&
+    (password !== undefined || access_granted !== undefined || disabled !== undefined) &&
+    (password === undefined || (typeof password === 'string' && password.length >= 8 && password.length <= 1024)) &&
+    (access_granted === undefined || typeof access_granted === 'boolean') &&
+    (disabled === undefined || typeof disabled === 'boolean'), 400, 'Provide valid account settings');
+  const { rows: [before] } = await db.query(
+    "SELECT id,email,access_granted,disabled FROM users WHERE id=$1 AND workspace_roles<>ARRAY['admin'] FOR UPDATE",
+    [req.params.userId]);
+  requireThat(before, 404, 'Editable account not found');
+  const encrypted = password === undefined ? null : encryptPassword(password, before.email);
+  const { rows: [after] } = await db.query(
+    `UPDATE users SET managed_password=COALESCE($2,managed_password),
+       password_hash=CASE WHEN $2::text IS NULL THEN password_hash END,
+       access_granted=COALESCE($3,access_granted), disabled=COALESCE($4,disabled)
+     WHERE id=$1 RETURNING ${accountFields}`,
+    [before.id, encrypted, access_granted ?? null, disabled ?? null]);
+  if (encrypted || !after.access_granted || after.disabled) {
+    await db.query('DELETE FROM auth_sessions WHERE user_id=$1', [before.id]);
+  }
+  if (encrypted) await audit(db, res, { type: 'user', id: before.id, action: 'password_changed' });
+  if (before.access_granted !== after.access_granted || before.disabled !== after.disabled) {
+    await audit(db, res, { type: 'user', id: before.id, action: 'account_access_changed',
+      before: { access_granted: before.access_granted, disabled: before.disabled },
+      after: { access_granted: after.access_granted, disabled: after.disabled } });
+  }
+  return after;
 }));
 
 app.patch('/api/users/:userId/roles', write(async (req, res, db) => {
@@ -168,7 +221,7 @@ app.patch('/api/users/:userId/roles', write(async (req, res, db) => {
   }
   const roles = [...(reporter ? ['reporter'] : []), ...(project_manager ? ['project_manager'] : [])];
   const { rows: [after] } = await db.query<User>(
-    `UPDATE users SET workspace_roles=$1,can_create_projects=$3 WHERE id=$2 RETURNING ${userFields}`,
+    `UPDATE users SET workspace_roles=$1,can_create_projects=$3 WHERE id=$2 RETURNING ${accountFields}`,
     [roles, before.id, project_manager && (can_create_projects ?? before.can_create_projects)]);
   await audit(db, res, { type: 'user', id: before.id, action: 'roles_changed', before: { roles: before.workspace_roles, can_create_projects: before.can_create_projects },
     after: { roles, can_create_projects: after.can_create_projects } });
@@ -201,7 +254,7 @@ app.post('/api/invitations/accept', write(async (req, res, db) => {
 app.get('/api/projects', read(async (_req, res) => {
   const user: User = res.locals.user;
   res.json((await pool.query(`
-    SELECT p.*, u.full_name AS primary_manager_name,
+    SELECT p.*, u.full_name AS primary_manager_name, ${accountAccessStatus('u')} AS primary_manager_access,
       coalesce(t.total_tasks,0) AS total_tasks,coalesce(t.completed_tasks,0) AS completed_tasks,
       coalesce(t.blocked_tasks,0) AS blocked_tasks,coalesce(t.overdue_tasks,0) AS overdue_tasks,
       coalesce(t.pending_tasks,0) AS pending_tasks,coalesce(t.review_tasks,0) AS review_tasks
@@ -242,8 +295,8 @@ function saveProject(update: boolean) {
     requireThat(validId(manager) || (!manager && fields[3] === 'archived'), 400, 'Select a primary manager');
     if (manager && manager !== before?.primary_manager_id) {
       requireThat(!update || admin, 403, 'Only the admin can change primary ownership');
-      const account = await db.query("SELECT 1 FROM users WHERE id=$1 AND workspace_roles @> ARRAY['project_manager']::text[]", [manager]);
-      requireThat(account.rowCount, 400, 'Select an account with the workspace manager role');
+      const account = await db.query("SELECT 1 FROM users WHERE id=$1 AND workspace_roles @> ARRAY['project_manager']::text[] AND access_granted AND NOT disabled", [manager]);
+      requireThat(account.rowCount, 400, 'Select an active account with the workspace manager role');
     }
     const { rows: [after] } = update
       ? await db.query(`UPDATE projects SET name=$1,project_key=$2,description=$3,status=$4,start_date=$5,
@@ -271,42 +324,99 @@ app.get('/api/projects/:projectId', read(async (req, res) => res.json(await proj
 app.get('/api/projects/:projectId/members', read(async (req, res) => {
   const p = await projectAccess(pool, res, req.params.projectId);
   res.json((await pool.query(
-    `SELECT m.*,u.full_name,CASE WHEN $3 THEN u.email END AS email FROM project_members m JOIN users u ON u.id=m.user_id
+    `SELECT m.*,u.full_name,${accountAccessStatus('u')} AS access_status,CASE WHEN $3 THEN u.email END AS email FROM project_members m JOIN users u ON u.id=m.user_id
      WHERE m.project_id=$1 AND ($3 OR m.user_id=$2) ORDER BY u.full_name`, [p.id, res.locals.user.id, p.can_manage])).rows);
 }));
+
+async function transferMemberResponsibilities(
+  db: PoolClient, res: express.Response, project: { id: string; primary_manager_id: string | null },
+  departingId: string, replacement: unknown, transferAssignee: boolean
+) {
+  const projectId = project.id;
+  const isPrimary = project.primary_manager_id === departingId;
+  const { rows: reports } = await db.query(
+    'SELECT * FROM project_members WHERE project_id=$1 AND reporting_manager_id=$2', [projectId, departingId]);
+  const { rows: tasks } = await db.query(
+    `SELECT * FROM tasks WHERE project_id=$1 AND (manager_id=$2 OR ($3 AND assignee_id=$2))
+     ORDER BY id`, [projectId, departingId, transferAssignee]);
+  const needsManager = isPrimary || reports.length > 0 || tasks.some(task => task.manager_id === departingId);
+  if (!needsManager && !tasks.length) return;
+
+  requireThat(!needsManager || isAdmin(res.locals.user), 403, 'Workspace admin access required to transfer manager responsibilities');
+  requireThat(validId(replacement) && replacement.toLowerCase() !== departingId, 409,
+    needsManager ? 'Select a replacement manager to transfer project responsibilities' : 'Select a teammate to take over assigned tasks');
+  const replacementId = replacement.toLowerCase();
+  const { rows: [candidate] } = await db.query(
+    `SELECT u.workspace_roles,m.role FROM users u
+     LEFT JOIN project_members m ON m.project_id=$1 AND m.user_id=u.id
+     WHERE u.id=$2 AND u.access_granted AND NOT u.disabled`, [projectId, replacementId]);
+  requireThat(candidate, 400, 'Select a replacement with workspace access');
+  if (needsManager && !['owner','project_manager'].includes(candidate.role)) {
+    requireThat(candidate.workspace_roles.includes('project_manager'), 400, 'Select a project manager or an account with the workspace manager role');
+    const { rows: [before] } = await db.query('SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2', [projectId, replacementId]);
+    const { rows: [after] } = await db.query(
+      `INSERT INTO project_members(project_id,user_id,role) VALUES($1,$2,'project_manager')
+       ON CONFLICT(project_id,user_id) DO UPDATE SET role='project_manager',reporting_manager_id=NULL RETURNING *`,
+      [projectId, replacementId]);
+    await audit(db, res, { type: 'membership', id: after.id, project: projectId, action: before ? 'membership_changed' : 'member_added', before, after });
+  } else {
+    requireThat(candidate.role && candidate.role !== 'viewer', 400, 'Select a working member of this project');
+  }
+
+  if (isPrimary) {
+    await db.query('UPDATE projects SET primary_manager_id=$2,updated_at=now() WHERE id=$1', [projectId, replacementId]);
+    await audit(db, res, { type: 'project', id: projectId, project: projectId, action: 'project_updated',
+      before: { primary_manager_id: departingId }, after: { primary_manager_id: replacementId } });
+  }
+  for (const report of reports) {
+    const reportingManager = report.user_id === replacementId ? null : replacementId;
+    const { rows: [after] } = await db.query('UPDATE project_members SET reporting_manager_id=$2 WHERE id=$1 RETURNING *', [report.id, reportingManager]);
+    await audit(db, res, { type: 'membership', id: report.id, project: projectId, action: 'membership_changed', before: report, after });
+  }
+  for (const task of tasks) {
+    const changes = {
+      ...(task.manager_id === departingId && { manager_id: replacementId }),
+      ...(transferAssignee && task.assignee_id === departingId && { assignee_id: replacementId })
+    };
+    await applyTaskChanges(db, res, task, changes, 'Project team responsibilities transferred');
+  }
+}
 
 app.post('/api/projects/:projectId/members', write(async (req, res, db) => {
   const p = await projectAccess(db, res, req.params.projectId, true);
   requireThat(p.status !== 'archived', 409, 'Project is archived');
-  const { user_id, email, role = 'member', project_visibility = false, reporting_manager_id = null } = req.body ?? {};
+  const { user_id, email, role = 'member', project_visibility = false, reporting_manager_id = null, replacement_user_id } = req.body ?? {};
   requireThat(['member','developer','designer','qa','analyst','viewer','project_manager'].includes(role) &&
     typeof project_visibility === 'boolean', 400, 'Select a valid project role');
   const admin = isAdmin(res.locals.user);
   requireThat(role !== 'project_manager' || admin, 403, 'Workspace admin access required for manager delegation');
   requireThat(validId(user_id) || note(email), 400, 'Enter an account email or user ID');
   const { rows: [account] } = validId(user_id)
-    ? await db.query('SELECT id,workspace_roles FROM users WHERE id=$1', [user_id])
-    : await db.query('SELECT id,workspace_roles FROM users WHERE lower(email)=lower($1) AND password_hash IS NOT NULL', [note(email)]);
+    ? await db.query('SELECT id,workspace_roles,access_granted,disabled FROM users WHERE id=$1', [user_id])
+    : await db.query('SELECT id,workspace_roles,access_granted,disabled FROM users WHERE lower(email)=lower($1) AND (password_hash IS NOT NULL OR managed_password IS NOT NULL)', [note(email)]);
   requireThat(account, 404, 'Existing account not found');
   requireThat(role !== 'project_manager' || account.workspace_roles.includes('project_manager'), 400, 'Account needs the workspace manager role');
   const { rows: [before] } = await db.query('SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2', [p.id, account.id]);
   requireThat(admin || !['project_manager','owner'].includes(before?.role), 403, 'Workspace admin access required to edit manager access');
+  const inactive = !account.access_granted || account.disabled;
+  requireThat(!inactive || (before && (role !== 'project_manager' || ['owner','project_manager'].includes(before.role))),
+    409, 'This account cannot receive new project access while disabled or revoked');
+
   if (reporting_manager_id !== null) {
     requireThat(validId(reporting_manager_id) && reporting_manager_id !== account.id && !['viewer','project_manager'].includes(role),
       400, 'Select another project manager for this contributor');
-    const manager = await db.query("SELECT 1 FROM project_members WHERE project_id=$1 AND user_id=$2 AND role IN ('owner','project_manager')",
-      [p.id, reporting_manager_id]);
-    requireThat(manager.rowCount, 400, 'Reporting manager must manage this project');
+    const manager = await db.query(
+      `SELECT 1 FROM project_members m JOIN users u ON u.id=m.user_id
+       WHERE m.project_id=$1 AND m.user_id=$2 AND m.role IN ('owner','project_manager')
+         AND ((u.access_granted AND NOT u.disabled) OR m.user_id=$3)`,
+      [p.id, reporting_manager_id, before?.reporting_manager_id ?? null]);
+    requireThat(manager.rowCount, 400, 'Select an active reporting manager in this project');
   }
-  if (role !== 'project_manager') {
-    const reports = await db.query('SELECT 1 FROM project_members WHERE project_id=$1 AND reporting_manager_id=$2 LIMIT 1', [p.id,account.id]);
-    requireThat(!reports.rowCount, 409, 'Reassign this manager’s contributors first');
-    const responsible = await db.query('SELECT 1 FROM tasks WHERE project_id=$1 AND manager_id=$2 LIMIT 1', [p.id, account.id]);
-    requireThat(p.primary_manager_id !== account.id && !responsible.rowCount, 409, 'Reassign project and task ownership first');
-  }
-  if (role === 'viewer') {
-    const assigned = await db.query('SELECT 1 FROM tasks WHERE project_id=$1 AND assignee_id=$2 LIMIT 1', [p.id, account.id]);
-    requireThat(!assigned.rowCount, 409, 'Reassign this member’s tasks first');
+  if (before && role !== 'project_manager') {
+    const wasManager = p.primary_manager_id === account.id || ['owner','project_manager'].includes(before.role);
+    if (wasManager || role === 'viewer') {
+      await transferMemberResponsibilities(db, res, p, account.id, replacement_user_id, role === 'viewer');
+    }
   }
   const { rows: [after] } = await db.query(
     `INSERT INTO project_members(project_id,user_id,role,project_visibility,reporting_manager_id) VALUES($1,$2,$3,$4,$5)
@@ -324,10 +434,7 @@ app.delete('/api/projects/:projectId/members/:userId', write(async (req, res, db
   const { rows: [member] } = await db.query('SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2', [p.id, id]);
   requireThat(member, 404, 'Member not found');
   requireThat(isAdmin(res.locals.user) || !['owner','project_manager'].includes(member.role), 403, 'Workspace admin access required');
-  const assigned = await db.query('SELECT 1 FROM tasks WHERE project_id=$1 AND (assignee_id=$2 OR manager_id=$2) LIMIT 1', [p.id,id]);
-  requireThat(p.primary_manager_id !== id && !assigned.rowCount, 409, 'Reassign project and task ownership first');
-  const reports = await db.query('SELECT 1 FROM project_members WHERE project_id=$1 AND reporting_manager_id=$2 LIMIT 1', [p.id,id]);
-  requireThat(!reports.rowCount, 409, 'Reassign this manager’s contributors first');
+  await transferMemberResponsibilities(db, res, p, id, req.body?.replacement_user_id, true);
   await db.query('DELETE FROM project_members WHERE id=$1', [member.id]);
   await audit(db, res, { type: 'membership', id: member.id, project: p.id, action: 'member_removed', before: member });
   return { ok: true };

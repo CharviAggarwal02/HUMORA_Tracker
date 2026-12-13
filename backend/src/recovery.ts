@@ -62,7 +62,7 @@ export function registerRecovery(app:Express, hashPassword:(password:string)=>st
     const token = crypto.randomBytes(32).toString('hex');
     const key = digest(token);
     const {rows:[user]} = await db.query(
-      `SELECT id,email FROM users u WHERE lower(email)=lower($1) AND password_hash IS NOT NULL
+      `SELECT id,email FROM users u WHERE lower(email)=lower($1) AND workspace_roles=ARRAY['admin'] AND password_hash IS NOT NULL
        AND NOT EXISTS (SELECT 1 FROM auth_sessions s WHERE s.user_id=u.id AND s.token_hash LIKE 'reset:%'
          AND s.expires_at > now()+interval '14 minutes')`,[email.trim()]);
     if (user) {
@@ -84,9 +84,12 @@ export function registerRecovery(app:Express, hashPassword:(password:string)=>st
     const {token,password} = req.body ?? {};
     requireThat(typeof token==='string' && /^[0-9a-f]{64}$/.test(token),400,invalid);
     requireThat(typeof password==='string' && password.length>=8 && password.length<=1024,400,'Use a password of 8 to 1024 characters.');
+    const key = digest(token);
     const {rows:[user]} = await db.query(
-      'SELECT user_id AS id FROM auth_sessions WHERE token_hash=$1 AND expires_at>clock_timestamp() FOR UPDATE',[digest(token)]);
+      "SELECT u.id FROM users u JOIN auth_sessions s ON s.user_id=u.id WHERE s.token_hash=$1 AND u.workspace_roles=ARRAY['admin'] FOR UPDATE OF u",[key]);
     requireThat(user,400,invalid);
+    const {rowCount} = await db.query('SELECT 1 FROM auth_sessions WHERE token_hash=$1 AND expires_at>clock_timestamp()', [key]);
+    requireThat(rowCount,400,invalid);
     await db.query('UPDATE users SET password_hash=$1 WHERE id=$2',[hashPassword(password),user.id]);
     await db.query('DELETE FROM auth_sessions WHERE user_id=$1',[user.id]);
     res.locals.user=user;

@@ -45,7 +45,7 @@ async function event(db: Sql, action: string, id: string, project?: string, task
 async function enqueue(db: Sql, settings: Pick<Settings, "in_app" | "email">, message: Message) {
   const { rows: [opt] } = await db.query(
     `SELECT coalesce(pref.in_app,true) AS in_app,coalesce(pref.email,false) AS email
-     FROM users u LEFT JOIN notification_preferences pref ON pref.user_id=u.id WHERE u.id=$1`, [message.recipient]);
+     FROM users u LEFT JOIN notification_preferences pref ON pref.user_id=u.id WHERE u.id=$1 AND u.access_granted AND NOT u.disabled`, [message.recipient]);
   if (!opt) return;
   const inbox = settings.in_app && opt.in_app;
   const email = settings.email && opt.email;
@@ -417,7 +417,7 @@ export async function deliverMonitoring(connectionPool: Pool = pool,send: typeof
     const { rows: [owner] } = await connectionPool.query('SELECT recipient_id FROM notifications WHERE id=$1',[job.notification_id]);
     const { rows: [delivery] } = await connectionPool.query<Delivery>(
       `SELECT n.*,u.email AS address,$4::int AS attempts,s.enabled,s.email,s.timezone,s.rules_enabled,
-       coalesce(pref.email,false) AS opted_in,(${notificationScope}) AS authorized
+       coalesce(pref.email,false) AS opted_in,(u.access_granted AND NOT u.disabled AND (${notificationScope})) AS authorized
        FROM notifications n JOIN users u ON u.id=n.recipient_id JOIN monitoring_settings s ON s.workspace_id=$3
        LEFT JOIN notification_preferences pref ON pref.user_id=n.recipient_id WHERE n.id=$2`,
       [owner.recipient_id,job.notification_id,workspaceId,job.attempts]);

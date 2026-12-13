@@ -336,3 +336,72 @@ dialog.workflow-modal{position:fixed;margin:0 0 0 auto;inset:0 0 0 auto;width:mi
 .dashboard-dates label{font-size:12px;font-weight:500}
 .dashboard-dates select,.dashboard-dates input{border:1px solid var(--line);border-radius:6px;background:white;color:var(--ink);min-height:34px;padding:5px 10px;max-width:100%}
 @media(max-width:600px){.dashboard-dates label{width:100%;justify-content:space-between}.dashboard-dates select,.dashboard-dates input{font-size:16px;min-height:42px;width:65%}}
+
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.team-hierarchy {
+  margin-bottom: 1.5rem;
+}
+
+.hierarchy-person {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line, #9b96a8);
+  border-radius: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.hierarchy-person small {
+  display: block;
+}
+
+.hierarchy-branches,
+.hierarchy-viewers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hierarchy-branches {
+  margin-inline-start: 1rem;
+}
+
+.hierarchy-branches > li {
+  position: relative;
+  padding: 0.625rem 0 0 1.125rem;
+}
+
+.hierarchy-branches > li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-inline-start: 1px solid var(--line, #9b96a8);
+}
+
+.hierarchy-branches > li:last-child::before {
+  bottom: auto;
+  height: 1.875rem;
+}
+
+.hierarchy-branches > li::after {
+  content: "";
+  position: absolute;
+  inset: 1.875rem auto auto 0;
+  width: 1.125rem;
+  border-top: 1px solid var(--line, #9b96a8);
+}
+
+.hierarchy-viewers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}

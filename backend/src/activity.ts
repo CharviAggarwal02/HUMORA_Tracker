@@ -26,6 +26,10 @@ export async function describeActivity(rows: QueryResultRow[], viewer:string) {
     const assignee = names.get(data.assignee_id) || 'a team member';
     const actions:Record<string,string> = {
       password_reset_requested:'received a password reset request',password_reset:'reset their password',
+      account_created:`created an account for ${account}`,
+      account_access_changed:`updated sign-in access for ${account}`,
+      password_changed:`changed the password for ${account}`,
+      password_viewed:`viewed the password for ${account}`,
       signed_up:'created an account',signed_in:'signed in',signed_out:'signed out',
       invitation_created:'created an invitation',invitation_accepted:'accepted an invitation',
       project_created:'created the project',project_archived:'archived the project',project_updated:'updated the project',

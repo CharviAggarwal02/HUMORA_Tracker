@@ -56,7 +56,7 @@ Scan the QR code using Expo Go. Android emulator users can use `http://10.0.2.2:
 | Contributor | Works on assigned tasks and sees their history. An explicit project visibility grant allows broader read access. |
 | Viewer | Reads project-wide tasks with read-only access. |
 
-Use **People & Access → Workspace access** to assign roles to registered users and grant project creation permissions. Use **People & Access → Project team → Add member** to add a registered user by email and assign their project role and reporting manager.
+Use **People & Access → Workspace access** to create accounts, assign roles, and grant project creation permissions. New users can sign in immediately. Revoking access or disabling a user ends their active sessions. A user can sign in again when access is granted and the account is enabled. Use **People & Access → Project team → Add member** to add a registered user by email and assign their project role and reporting manager.
 
 For an existing database, apply prior auth and work-log migrations if needed, then apply Phase 1 with the configured `DATABASE_URL`.
 
@@ -68,20 +68,19 @@ npm --prefix backend run db:migrate:core
 
 The migration reuses existing project owners or project managers as primary managers and keeps legacy task data. An admin must assign a primary manager to any remaining project before saving it as active, and managers can fill missing legacy task owners and due dates while editing those tasks.
 
-To bootstrap the Admin, create an account through web sign-up using an address you control. In a trusted PostgreSQL console, replace the email below with that account's email and check that the command returns one row. The active web session updates automatically. Open **People & Access** to assign roles.
+Configure `MANAGED_PASSWORD_KEY` with a stable 64-character hex value in the API environment. Generate it with `openssl rand -hex 32` and keep it with the deployment secrets. The API uses it to encrypt staff passwords. In Workspace access, **Manage password** lets admins view or replace a staff password. Replacing it ends the user's sessions. Existing staff can still sign in with their current passwords. Set a new password for a legacy account to make its password viewable.
 
-```sql
-UPDATE users
-SET workspace_roles = ARRAY['admin']
-WHERE email = 'your-admin@example.com' AND password_hash IS NOT NULL
-RETURNING id, email;
+For a fresh workspace, provide `BOOTSTRAP_ADMIN_PASSWORD` to the bootstrap command through your environment or secret manager. The command prompts for the admin email and stores a password hash.
+
+```bash
+npm --prefix backend run db:admin
 ```
 
 Web sessions survive a reload in the same tab. Mobile sessions last until sign-out, expiry, or app restart. Both clients require a new sign-in after upgrading.
 
 ### Password recovery
 
-Select **Forgot password?** on the web sign-in page and enter the registered email. A reset link works once for 15 minutes. Resetting a password revokes all sessions and outstanding reset links for that account.
+Workspace admins can select **Forgot password?** on the web sign-in page and enter their registered email. Staff contact their workspace admin to change their password. A reset link works once for 15 minutes. Resetting a password revokes all sessions and outstanding reset links for that account.
 
 For local development, set `PASSWORD_RESET_SIMULATE=true` in `backend/.env` and restart the API. Open the newest matching message in `backend/.reset-mail/` and copy the full link into your browser. The simulated mailbox uses the Vite address `http://localhost:5173/`. No email leaves the machine. Treat these files as private and remove test messages after use.
 
@@ -135,13 +134,15 @@ The second command also runs PostgreSQL integration tests for duplicate suppress
 ## API endpoints
 
 Phase 1 adds `GET /api/audit`, workspace/project invitation creation and redemption, and task subroutes for `transitions`, `activity`, `comments`, `deadline-requests`, `action-requests` and `dependencies`. Task detail edits and transitions require the `version` returned by the task API. Use `GET /api/tasks?view=mine` for personal work and `view=managed` for the management queue.
-Sign-up, login, and health are public. Send the token returned by sign-up or login as an `Authorization: Bearer <token>` header on other requests. Sessions expire after 12 hours and sign-out revokes the session.
+Login and health are public. Send the token returned by login as an `Authorization: Bearer <token>` header on other requests. Sessions expire after 12 hours and sign-out revokes the session.
 
-- `POST /api/auth/signup`
 - `POST /api/auth/login`
 - `GET /api/auth/me`
 - `POST /api/auth/logout`
 - `GET /api/users` (Admin)
+- `POST /api/users` (Admin, accepts `full_name`, `email`, and `password`)
+- `PATCH /api/users/:userId` (Admin, accepts `password`, `access_granted`, or `disabled`)
+- `POST /api/users/:userId/password/reveal` (Admin)
 - `PATCH /api/users/:userId/roles` (Admin, accepts boolean `reporter`, `project_manager` and optional `can_create_projects`)
 - `GET /api/health`
 - `GET /api/projects`
