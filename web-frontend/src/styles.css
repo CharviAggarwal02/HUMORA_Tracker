@@ -405,3 +405,30 @@ dialog.workflow-modal{position:fixed;margin:0 0 0 auto;inset:0 0 0 auto;width:mi
   gap: 0.5rem;
   margin-top: 0.75rem;
 }
+
+.workspace-calendar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+
+.workspace-calendar .header-date {
+  display: block;
+  width: 9rem;
+}
+
+[data-theme="dark"] .workspace-calendar input { color-scheme: dark; }
+
+@media (max-width: 800px) {
+  .top-actions {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .workspace-calendar {
+    flex-basis: 100%;
+    order: -1;
+  }
+}

@@ -13,7 +13,7 @@ import {
   Check, CheckCheck, Clock3, Command,
   ListTodo, Plus, Search,
   X, Zap, Layers3, CircleDot,
-  Ellipsis, UserRoundPlus, Calendar,
+  Ellipsis, UserRoundPlus,
   BriefcaseBusiness, AlertCircle, RefreshCw, Eye, EyeOff, Menu, PanelLeftClose, PanelLeftOpen
 } from 'lucide-react';
 
@@ -91,6 +91,7 @@ function App() {
   const [notificationLink, setNotificationLink] = useState(() => new URLSearchParams(window.location.search).get('notification') || undefined);
   const [active, setActive] = useState(() => notificationLink ? 'Notifications' : 'Dashboard');
   const [unread, setUnread] = useState(0);
+  const [selectedDay, setSelectedDay] = useState('');
   const [workView, setWorkView] = useState<'mine' | 'managed'>('managed');
   const [workspaceTasks, setWorkspaceTasks] = useState<Task[]>([]);
   const [workflow, setWorkflow] = useState<Task | null>(null);
@@ -173,6 +174,7 @@ function App() {
       setUnread(0);
       setWorkflow(null);
       setWorkView('managed');
+      setSelectedDay('');
       setProjectForm(null);
       setProjects([]);
       setLoadedProjectId('');
@@ -349,8 +351,9 @@ function App() {
   const visibleTasks = personalList ? workspaceTasks : tasks;
   const filteredTasks = useMemo(() => visibleTasks.filter(t =>
     (!personalList || t.assignee_id === authUser?.id) &&
+    (!selectedDay || dateOnly(t.due_date) === selectedDay) &&
     `${t.title} ${t.topic_title || ''} ${t.assignee_name || ''}`.toLowerCase().includes(search.toLowerCase())
-  ), [visibleTasks, personalList, authUser?.id, search]);
+  ), [visibleTasks, personalList, authUser?.id, search, selectedDay]);
 
   const openTaskForm = (task?: Task) => {
     setError('');
@@ -542,6 +545,9 @@ function App() {
 
   const navItems = navigation(!!isAdmin, !!hasManagedProjects);
   const section = navItems.find(item => item.pages.includes(active));
+  const now = new Date();
+  const workspaceDay = currentAccess.current?.project_roles[0]?.workspace_day ||
+    new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   const projectPage = ['Overview','Modules','Tasks','Board','Daily work','Team'].includes(active);
   const choices = active === 'Team' ? projects.filter(item => item.can_manage) : projects;
 
@@ -667,6 +673,11 @@ function App() {
           <div className="top-actions">
             <button type="button" className="button button-quiet theme-switch"
               onClick={()=>setTheme(theme === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</button>
+            <div className="workspace-calendar">
+              <input className="header-date" type="date" aria-label="Workspace calendar"
+                value={selectedDay || workspaceDay} onChange={event => setSelectedDay(event.target.value)}/>
+              {selectedDay && <button type="button" className="text-button" onClick={() => setSelectedDay('')}>Clear date</button>}
+            </div>
             <details className="quick" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget)) e.currentTarget.open=false;}}
               onKeyDown={e=>{if(e.key==='Escape') e.currentTarget.open=false;}}>
               <summary className="button button-primary"><Plus size={15}/>Quick actions</summary>
@@ -680,7 +691,6 @@ function App() {
             <button className="icon-button" aria-label={unread ? `Notifications, ${unread} unread` : 'Notifications'}
               onClick={() => { setNotificationLink(undefined); navigate('Notifications'); }}><Bell size={17}/>{unread>0 && <i/>}</button>
             <button className="icon-button" title="Refresh workspace" aria-label="Refresh workspace" disabled={loading} onClick={() => load()}><RefreshCw size={16}/></button>
-            <span className="header-date"><Calendar size={14}/>{new Date().toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric',year:'numeric'})}</span>
           </div>
         </header>
 
@@ -722,7 +732,7 @@ function App() {
                 </select>}
               </div>
               {!loading && !projects.length && !canManageWorkspace && <p role="status">No projects assigned yet. Your admin or project manager can add you to a project.</p>}
-              <DashboardProgress milestones={(managed ? projects.filter(p=>p.can_manage) : projects)
+              <DashboardProgress workspaceDay={workspaceDay} selectedDay={selectedDay} onClearDay={() => setSelectedDay('')} milestones={(managed ? projects.filter(p=>p.can_manage) : projects)
                 .filter(p=>p.status!=='archived' && p.status!=='completed' && p.target_date)
                 .map(p=>({id:p.id,name:p.name,date:dateOnly(p.target_date)}))}
                 onProject={id=>{navigate('Overview');void load(id);}} onTasks={()=>navigate('Tasks')} tasks={queue} statusLabels={taskStatuses} loading={loading} onOpen={setWorkflow}/>

@@ -55,24 +55,31 @@ function Trend({buckets}:{buckets:ReturnType<typeof trendBuckets>}) {
   </svg>;
 }
 
-export default function DashboardProgress<T extends DashboardTask>({tasks:allTasks,statusLabels,loading,onOpen,milestones=[],onProject,onTasks}:{
+export default function DashboardProgress<T extends DashboardTask>({tasks:allTasks,statusLabels,loading,onOpen,milestones=[],onProject,onTasks,workspaceDay,selectedDay,onClearDay}:{
+  workspaceDay?:string; selectedDay?:string; onClearDay?:()=>void;
   milestones?:{id:string;name:string;date:string}[]; onProject?:(id:string)=>void; onTasks?:()=>void;
   tasks:T[]; statusLabels:Record<string,string>; loading:boolean; onOpen:(task:T)=>void;
 }) {
-  const today = allTasks[0]?.workspace_day || new Date().toISOString().slice(0,10);
+  const now = new Date();
+  const today = workspaceDay || allTasks[0]?.workspace_day ||
+    new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0,10);
   const [period,setPeriod]=useState<Period>('all');
   const [custom,setCustom]=useState({start:today,end:today});
-  const range=dateRange(period,today,custom);
+  const range=selectedDay ? {start:selectedDay,end:selectedDay} : dateRange(period,today,custom);
   const invalid=range && (!range.start || !range.end || range.start>range.end);
   const controls=<div className="dashboard-dates">
-    <label>Date range <select value={period} onChange={e=>setPeriod(e.target.value as Period)}>
+    <label>Date range <select value={selectedDay ? 'selected-day' : period} onChange={e=>{
+      setPeriod(e.target.value as Period);
+      onClearDay?.();
+    }}>
+      {selectedDay && <option value="selected-day">Selected day</option>}
       {Object.entries(presets).map(([key,name])=><option key={key} value={key}>{name}</option>)}
     </select></label>
-    {period==='custom' && <>
+    {!selectedDay && period==='custom' && <>
       <label>From <input type="date" required value={custom.start} onChange={e=>setCustom({...custom,start:e.target.value})}/></label>
       <label>To <input type="date" required min={custom.start} value={custom.end} onChange={e=>setCustom({...custom,end:e.target.value})}/></label>
     </>}
-    {range && <button className="text-button" onClick={()=>setPeriod('all')}>Clear dates</button>}
+    {range && <button className="text-button" onClick={()=>{setPeriod('all');onClearDay?.();}}>Clear dates</button>}
   </div>;
   if (invalid) return <>{controls}<p role="alert">Choose both dates with the end on or after the start.</p></>;
   const tasks=allTasks.filter(task=>inRange(task.due_date,range));
@@ -121,7 +128,7 @@ export default function DashboardProgress<T extends DashboardTask>({tasks:allTas
     </div>
     <div className="dash-charts">
       <section><h2><ChartNoAxesCombined size={22}/>Task performance</h2>
-        <div className="chart-key"><span>Completed</span><span>Created</span>{range ? presets[period] : 'Last 7 days'}</div>
+        <div className="chart-key"><span>Completed</span><span>Created</span>{selectedDay ? shortDate(selectedDay) : range ? presets[period] : 'Last 7 days'}</div>
         <Trend buckets={buckets}/>
       </section>
       <section><h2><Layers size={22}/>Project progress</h2>
