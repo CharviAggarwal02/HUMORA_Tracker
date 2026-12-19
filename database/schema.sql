@@ -33,6 +33,7 @@ CREATE TABLE projects (
   name VARCHAR(180) NOT NULL,
   description TEXT,
   project_key VARCHAR(16) NOT NULL UNIQUE,
+  project_type TEXT CHECK (project_type IN ('internal', 'client')),
   status VARCHAR(20) NOT NULL DEFAULT 'active'
     CHECK (status IN ('planning','active','on_hold','completed','archived')),
   start_date DATE,

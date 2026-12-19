@@ -271,14 +271,18 @@ app.get('/api/projects', read(async (_req, res) => {
 }));
 
 const projectStatuses = ['planning', 'active', 'on_hold', 'completed', 'archived'];
+const projectTypes = ['internal', 'client'];
 
-function readProjectFields(body: express.Request['body']) {
-  const { name, project_key, description = null, status = 'active', start_date = null, target_date = null } = body;
+function readProjectFields(body: express.Request['body'], existingKey?: string) {
+  const { name, project_key, project_type, description = null, status = 'active', start_date = null, target_date = null } = body;
+  const key = project_key === undefined
+    ? existingKey ?? (projectTypes.includes(project_type) ? crypto.randomBytes(8).toString('hex').toUpperCase() : undefined)
+    : project_key;
   if (typeof name !== 'string' || !name.trim() || name.trim().length > 180 ||
-      typeof project_key !== 'string' || !project_key.trim() || project_key.trim().length > 16 ||
+      typeof key !== 'string' || !key.trim() || key.trim().length > 16 ||
       (description !== null && typeof description !== 'string') || !projectStatuses.includes(status) ||
       (start_date !== null && !validDate(start_date)) || (target_date !== null && !validDate(target_date)) || (start_date && target_date && start_date > target_date)) return null;
-  return [name.trim(), project_key.trim(), description?.trim() || null, status, start_date, target_date];
+  return [name.trim(), key.trim(), description?.trim() || null, status, start_date, target_date];
 }
 
 
@@ -288,8 +292,11 @@ function saveProject(update: boolean) {
     let before;
     if (update) before = await projectAccess(db, res, req.params.projectId, true);
     else requireThat(canCreateProject(res.locals.user), 403, 'Project creation permission required');
-    const fields = readProjectFields(req.body ?? {});
-    requireThat(fields, 400, 'Enter a name, key and valid dates in order');
+    const body = req.body ?? {};
+    const projectType = body.project_type === undefined ? before?.project_type ?? null : body.project_type;
+    requireThat(body.project_type === undefined || projectTypes.includes(projectType), 400, 'Select Internal or Client');
+    const fields = readProjectFields(body, before?.project_key);
+    requireThat(fields, 400, 'Enter a project name, a type or key, and valid dates in order');
     const requestedManager = (!update && !admin) ? res.locals.user.id : req.body.primary_manager_id ?? before?.primary_manager_id;
     const manager = typeof requestedManager === 'string' ? requestedManager.toLowerCase() : requestedManager;
     requireThat(validId(manager) || (!manager && fields[3] === 'archived'), 400, 'Select a primary manager');
@@ -300,9 +307,9 @@ function saveProject(update: boolean) {
     }
     const { rows: [after] } = update
       ? await db.query(`UPDATE projects SET name=$1,project_key=$2,description=$3,status=$4,start_date=$5,
-          target_date=$6,primary_manager_id=$7,updated_at=now() WHERE id=$8 RETURNING *`, [...fields, manager, before.id])
-      : await db.query(`INSERT INTO projects(name,project_key,description,status,start_date,target_date,primary_manager_id,created_by)
-          VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`, [...fields, manager, res.locals.user.id]);
+          target_date=$6,primary_manager_id=$7,project_type=$8,updated_at=now() WHERE id=$9 RETURNING *`, [...fields, manager, projectType, before.id])
+      : await db.query(`INSERT INTO projects(name,project_key,description,status,start_date,target_date,primary_manager_id,project_type,created_by)
+          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [...fields, manager, projectType, res.locals.user.id]);
     if (manager && manager !== before?.primary_manager_id) {
       const { rows: [previous] } = await db.query('SELECT * FROM project_members WHERE project_id=$1 AND user_id=$2', [after.id, manager]);
       const { rows: [member] } = await db.query(

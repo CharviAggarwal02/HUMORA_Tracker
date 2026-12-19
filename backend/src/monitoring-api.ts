@@ -1,3 +1,5 @@
+import type { GitHubSummary } from './github-eod';
+import { renderGitHubReport, renderGitHubPdf } from './github-report';
 import type { Express } from 'express';
 import { pool } from './db';
 import { audit, isAdmin, projectAccess, read, requireThat, validId, workspaceId, write } from './core';
@@ -70,6 +72,36 @@ export function registerMonitoring(app: Express) {
          ))
        ) ORDER BY s.reporting_day DESC,s.cutoff DESC LIMIT 30`,[res.locals.user.id,isAdmin(res.locals.user)]);
     res.json(rows);
+  }));
+
+  const githubColumns = 'reporting_day::text, repository, cutoff, commits, pull_requests, status, brief, attempts';
+  app.get('/api/daily-summaries/github', read(async (_req, res) => {
+    requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
+    if (process.env.GITHUB_EOD_ENABLED !== 'true') {
+      res.json({ enabled: false, summary: null });
+      return;
+    }
+    const { rows: [summary] } = await pool.query<GitHubSummary>(
+      `SELECT ${githubColumns} FROM github_eod_summaries
+       WHERE workspace_id=$1 ORDER BY reporting_day DESC LIMIT 1`, [workspaceId]);
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ enabled: true, summary: summary ?? null });
+  }));
+
+  app.get(['/api/daily-summaries/github.docx', '/api/daily-summaries/github.pdf'], read(async (req, res) => {
+    requireThat(isAdmin(res.locals.user), 403, 'Workspace admin access required');
+    requireThat(process.env.GITHUB_EOD_ENABLED === 'true', 404, 'GitHub EOD reporting is disabled');
+    const { day } = req.query;
+    requireThat(day === undefined || (typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day)), 400, 'Invalid reporting day');
+    const { rows } = await pool.query<GitHubSummary>(
+      `SELECT ${githubColumns} FROM github_eod_summaries
+       WHERE workspace_id=$1 AND ($2::text IS NULL OR reporting_day::text=$2)
+       ORDER BY reporting_day DESC`, [workspaceId, day ?? null]);
+    requireThat(rows.length, 404, 'No GitHub report is available for this reporting period.');
+    const pdf = req.path.endsWith('.pdf');
+    const report = await (pdf ? renderGitHubPdf(rows) : renderGitHubReport(rows));
+    res.set('Cache-Control', 'private, no-store');
+    res.attachment(`github-eod-updates${day ? `-${day}` : ''}.${pdf ? 'pdf' : 'docx'}`).send(report);
   }));
 
   app.get('/api/notification-preferences',read(async (_req,res) => {

@@ -1,6 +1,6 @@
 const unavailable = 'Cannot reach the HUMORA API. Check that the backend is running.';
 
-export async function requestJson(url:string, init:RequestInit, onUnauthorized:()=>void) {
+export async function requestJson(url:string, init:RequestInit, onUnauthorized:()=>void, download = false) {
   const method = init.method?.toUpperCase() ?? 'GET';
   const read = method === 'GET';
   for (let attempt=0; ; attempt++) {
@@ -10,6 +10,7 @@ export async function requestJson(url:string, init:RequestInit, onUnauthorized:(
     try {
       response = await fetch(url,init);
       if (response.status === 401) onUnauthorized();
+      if (download && response.ok) return await response.blob();
       body = (await response.text()).trim();
     } catch (error) {
       if (init.signal?.aborted || !(error instanceof TypeError)) throw error;

@@ -23,6 +23,7 @@ psql -U postgres -d humora_tracker -v ON_ERROR_STOP=1 -f database/schema.sql
 psql -U postgres -d humora_tracker -v ON_ERROR_STOP=1 -f database/seed.sql
 psql -U postgres -d humora_tracker -v ON_ERROR_STOP=1 -f database/migrations/003_core_tracking.sql
 psql -U postgres -d humora_tracker -v ON_ERROR_STOP=1 -f database/migrations/004_automated_monitoring.sql
+psql -U postgres -d humora_tracker -v ON_ERROR_STOP=1 -f database/migrations/007_github_eod.sql
 ```
 
 ## 2. Backend
@@ -67,6 +68,12 @@ npm --prefix backend run db:migrate:core
 ```
 
 The migration reuses existing project owners or project managers as primary managers and keeps legacy task data. An admin must assign a primary manager to any remaining project before saving it as active, and managers can fill missing legacy task owners and due dates while editing those tasks.
+
+For an existing database, apply the project type migration before starting the updated API.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/006_project_type.sql
+```
 
 Configure `MANAGED_PASSWORD_KEY` with a stable 64-character hex value in the API environment. Generate it with `openssl rand -hex 32` and keep it with the deployment secrets. The API uses it to encrypt staff passwords. In Workspace access, **Manage password** lets admins view or replace a staff password. Replacing it ends the user's sessions. Existing staff can still sign in with their current passwords. Set a new password for a legacy account to make its password viewable.
 
@@ -173,3 +180,20 @@ The project now has three app/service areas:
 - `mobile/` — React Native + Expo mobile frontend
 - `web-frontend/` — React + Vite responsive browser frontend
 - `backend/` — Node.js + Express API
+
+### GitHub EOD leadership brief
+
+Apply both report migrations to the database used by the API and worker.
+
+```bash
+psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/migrations/007_github_eod.sql -f database/migrations/008_github_leadership_brief.sql
+npm --prefix backend ci
+npm --prefix backend run build
+npm --prefix backend run monitoring
+```
+
+Set `GITHUB_EOD_ENABLED=true` and `GITHUB_EOD_REPOSITORY=owner/repo` in the server environment. The default demo repository is `octocat/Hello-World`. For a private repository, provide `GITHUB_EOD_TOKEN` with read access to Contents and Pull requests. Set `LLM_PROVIDER=groq`, `LLM_MODEL=openai/gpt-oss-120b`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, and `LLM_API_KEY` in the worker environment or the ignored `backend/.env` file. Groq receives commit subjects and merged PR titles for summarization.
+
+The worker saves default-branch commits and merged PRs from the previous cutoff through the current cutoff every day, including weekends. The workspace defaults to 6:15 PM IST. Empty windows produce a no-activity report without a Groq request. If Groq fails, the brief stays pending and the worker retries after 5, 30, and 120 minutes, measured from the previous attempt. The worker polls once a minute and does not backfill reporting windows missed while offline.
+
+Workspace admins can open **Reports → EOD summaries** to see the latest brief, source links, and counts. The Organization Head View contains up to three business-focused bullets and the Admin View contains up to five operational bullets. Download the daily report as PDF or Word, or use **Word archive** for all saved snapshots.

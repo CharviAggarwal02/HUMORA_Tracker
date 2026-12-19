@@ -24,11 +24,14 @@ const TOKEN_KEY = 'humora_session_token';
 
 type Project = {
   id: string; name: string; project_key: string; description?: string; status: string;
+  project_type?: keyof typeof projectTypes | null;
   start_date?: string; target_date?: string; total_tasks: number; completed_tasks: number;
   blocked_tasks: number; overdue_tasks: number; pending_tasks: number; review_tasks: number;
   can_manage: boolean; primary_manager_id?: string; primary_manager_name?: string; primary_manager_access?: AccountAccess;
 };
 const projectStatuses = { planning: 'Planning', active: 'Active', on_hold: 'On hold', completed: 'Completed', archived: 'Archived' };
+const projectTypes = { internal: 'Internal', client: 'Client' };
+const projectLabel = (project: Project) => project.project_type ? projectTypes[project.project_type] : project.project_key;
 const taskStatuses = { todo: 'To do', in_progress: 'In progress', in_review: 'In review', blocked: 'Blocked', changes_required: 'Changes required', done: 'Done', cancelled: 'Cancelled' };
 const dateOnly = (value?: string | null) => value?.slice(0, 10) || '';
 const projectStatus = (value: string) => projectStatuses[value as keyof typeof projectStatuses] ?? value;
@@ -37,7 +40,7 @@ type Member = { id: string; user_id: string; full_name: string; email: string; r
 const isProjectManager = (member: Member) => ['owner', 'project_manager'].includes(member.role);
 type Node = { id: string; description?: string; parent_id?: string; node_type: string; title: string; task_count: number; completed_tasks: number };
 
-async function api(path: string, init?: RequestInit) {
+async function api(path: string, init?: RequestInit, download = false) {
   const token = sessionStorage.getItem(TOKEN_KEY);
   const data = await requestJson(`${API}/api${path}`, {
     ...init,
@@ -47,7 +50,7 @@ async function api(path: string, init?: RequestInit) {
       sessionStorage.removeItem(TOKEN_KEY);
       window.dispatchEvent(new Event('humora-session-ended'));
     }
-  });
+  }, download);
   if (['/auth/me','/auth/login'].includes(path)) return normalizeProfile(data);
   return data;
 }
@@ -717,7 +720,7 @@ function App() {
           {error && <div className="error-banner"><AlertCircle size={17}/><span>{error}</span><button onClick={() => load()}><RefreshCw size={15}/> Retry</button><button className="dismiss" onClick={() => setError('')}><X size={16}/></button></div>}
           {active === 'Notifications' && <NotificationInbox request={api} onOpen={target => { void openMonitoringTarget(target); }}
             onUnread={setUnread} selected={notificationLink}/>}
-          {active === 'EOD summaries' && hasManagedProjects && <DailySummaries request={api} onOpen={target => { void openMonitoringTarget(target); }}/>}
+          {active === 'EOD summaries' && hasManagedProjects && <DailySummaries request={api} admin={!!isAdmin} onOpen={target => { void openMonitoringTarget(target); }}/>}
           {active === 'Notification settings' && <NotificationSettings request={api} admin={!!isAdmin} project={project}/>}
           {active === 'Dashboard' && (() => {
             const managed = !!hasManagedProjects && workView === 'managed';
@@ -754,11 +757,11 @@ function App() {
             </div>}
             <div className="portfolio-grid">{projects.filter(item =>
               (!statusFilter || item.status === statusFilter) &&
-              `${item.name} ${item.project_key} ${item.description || ''}`.toLowerCase().includes(projectFilter.trim().toLowerCase())
+              `${item.name} ${projectLabel(item)} ${item.project_key} ${item.description || ''}`.toLowerCase().includes(projectFilter.trim().toLowerCase())
             ).map(item => {
               const percent = item.total_tasks ? Math.round(item.completed_tasks * 100 / item.total_tasks) : 0;
               return <article className="portfolio-card" key={item.id}>
-                <div className="portfolio-card-header"><span className="role-tag">{item.project_key}</span><span className="project-status">{projectStatus(item.status)}</span></div>
+                <div className="portfolio-card-header"><span className="role-tag">{projectLabel(item)}</span><span className="project-status">{projectStatus(item.status)}</span></div>
                 <h3>{item.name}</h3>
                 {item.description && <p>{item.description}</p>}
                 {item.primary_manager_name && accessLabel(item.primary_manager_access) && <p>Primary manager · {withAccess(item.primary_manager_name, item.primary_manager_access)}</p>}
@@ -802,7 +805,7 @@ function App() {
           {projectPage && project && <>
           {active === 'Overview' && <>
           <section className="welcome-row">
-            <div><div className="eyebrow">{project.project_key} · {projectStatus(project.status)}</div>
+            <div><div className="eyebrow">{projectLabel(project)} · {projectStatus(project.status)}</div>
               <h1>{project.name}</h1>
               {project.description && <p className="intro">{project.description}</p>}
               {project.primary_manager_name && accessLabel(project.primary_manager_access) && <p>Primary manager · {withAccess(project.primary_manager_name, project.primary_manager_access)}</p>}
@@ -913,7 +916,10 @@ function App() {
         <form onSubmit={saveProject}>
           <div className="form-two">
             <Field label="Project name"><input autoFocus required name="name" maxLength={180} defaultValue={projectForm.existing?.name}/></Field>
-            <Field label="Project key"><input required name="project_key" maxLength={16} defaultValue={projectForm.existing?.project_key} placeholder="e.g. OPS"/></Field>
+            <Field label="Project type"><select required name="project_type" defaultValue={projectForm.existing?.project_type ?? ''}>
+              <option value="" disabled>Select a type</option>
+              {Object.entries(projectTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select></Field>
           </div>
           <Field label="Description"><textarea name="description" defaultValue={projectForm.existing?.description || ''}/></Field>
           <Field label="Status"><select name="status" defaultValue={projectForm.existing?.status || 'planning'}>

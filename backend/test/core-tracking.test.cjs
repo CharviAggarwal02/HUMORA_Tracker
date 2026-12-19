@@ -123,11 +123,17 @@ test('Phase 1 scopes projects, enforces review and records committed changes', {
     {name:key,project_key:key,primary_manager_id:manager.user.id},201);
   const a = await makeProject('ALPHA');
   const b = await api('POST','/projects',root.token,
-    {name:'BETA',project_key:'BETA',primary_manager_id:manager.user.id},201);
+    {name:'BETA',project_type:'internal',primary_manager_id:manager.user.id},201);
   const thirdManager = await api('POST','/invitations',root.token,{ email:'second@test.invalid' },201);
   const second = await createAndSignIn('second',thirdManager.token);
   const c = await api('POST','/projects',root.token,
-    {name:'GAMMA',project_key:'GAMMA',primary_manager_id:second.user.id},201);
+    {name:'GAMMA',project_type:'internal',primary_manager_id:second.user.id},201);
+  assert.equal(b.project_type,'internal');
+  assert.equal(c.project_type,'internal');
+  assert.notEqual(b.project_key,c.project_key);
+  const updated = await api('PUT',`/projects/${b.id}`,root.token,{name:b.name,project_type:'client'});
+  assert.equal(updated.project_type,'client');
+  assert.equal(updated.project_key,b.project_key);
   const membership = (p, id, actor = root) => api('POST',`/projects/${p.id}/members`,actor.token,{user_id:id},201);
   await membership(a,worker.user.id,manager);
   await membership(a,other.user.id,manager);

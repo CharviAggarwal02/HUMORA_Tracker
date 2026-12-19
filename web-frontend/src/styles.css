@@ -432,3 +432,22 @@ dialog.workflow-modal{position:fixed;margin:0 0 0 auto;inset:0 0 0 auto;width:mi
     order: -1;
   }
 }
+
+.leadership-brief { margin-bottom: 20px; }
+.leadership-header { display: flex; align-items: center; gap: 12px; }
+.leadership-header h3, .leadership-header p, .leadership-view h4 { margin: 0; }
+.leadership-header p { font-size: 0.85rem; margin-top: 4px; }
+.leadership-status { margin-left: auto; padding: 4px 9px; border-radius: 999px; background: #fff0cc; color: #744900; font-size: 0.8rem; }
+.leadership-status[data-status="generated"] { background: #d9f5e3; color: #156238; }
+.leadership-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.leadership-counts, .leadership-view, .leadership-actions { padding: 16px 0; border-top: 1px solid #8b94a44d; }
+.leadership-counts dt { font-size: 0.85rem; }
+.leadership-counts dd { margin: 6px 0 0; font-size: 1.4rem; font-weight: 650; }
+.leadership-view { display: flex; align-items: flex-start; gap: 12px; }
+.leadership-view ul { margin: 8px 0 0; padding-left: 20px; }
+.leadership-view li + li { margin-top: 4px; }
+.leadership-icon { display: grid; place-items: center; background: #ebe6ff; color: #583ac9; border-radius: 10px; width: 38px; height: 38px; flex-shrink: 0; }
+.leadership-sources { margin: 0 0 14px; overflow-wrap: anywhere; }
+.leadership-sources summary { cursor: pointer; }
+.leadership-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-bottom: 0; }
+.leadership-actions button { display: inline-flex; align-items: center; gap: 5px; }

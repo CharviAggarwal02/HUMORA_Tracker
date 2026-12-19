@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { BriefcaseBusiness, ClipboardList, FileDown, LayoutDashboard, ShieldCheck } from 'lucide-react';
 
-type Request = (path: string, options?: RequestInit) => Promise<any>;
+type Request = (path: string, options?: RequestInit, download?: boolean) => Promise<any>;
 type Notification = { id:string; title:string; body:string; target:string; created_at:string; read_at?:string };
 const put = (body:unknown): RequestInit => ({method:'PUT',body:JSON.stringify(body)});
 const patch = { method:'PATCH' };
@@ -69,7 +70,93 @@ type Summary = { id:string; role:string; reporting_day:string; cutoff:string; co
   actions:{task_id:string; title:string; action:string}[] };
 const countLabels:Record<string,string> = { active_projects:'Active projects',done_today:'Done today',pending:'Pending',
   in_progress:'In progress',awaiting_review:'Awaiting review',overdue:'Overdue',blocked:'Blocked' };
-export function DailySummaries({request,onOpen}: { request:Request;onOpen:(target:string)=>void }) {
+type GitHubBrief = {
+  reporting_day: string; repository: string; cutoff: string;
+  status: 'legacy' | 'pending' | 'generated' | 'no_activity';
+  commits: { sha: string; subject: string }[];
+  pull_requests: { number: number; title: string }[];
+  brief: { organization_head: string[]; admin: string[]; follow_ups: number } | null;
+};
+
+function LeadershipBrief({ request, onOpen }: { request: Request; onOpen: (target: string) => void }) {
+  const [report, setReport] = useState<{ enabled: boolean; summary: GitHubBrief | null }>();
+  const [error, setError] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const summary = report?.summary;
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request('/daily-summaries/github', { signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setReport(data); })
+      .catch(err => { if (!controller.signal.aborted) setError(errorText(err)); });
+    return () => controller.abort();
+  }, [request]);
+
+  async function download(format: 'pdf' | 'docx', day?: string) {
+    setDownloading(true);
+    setError('');
+    try {
+      const reportFile = await request(`/daily-summaries/github.${format}${day ? `?day=${encodeURIComponent(day)}` : ''}`, undefined, true);
+      const url = URL.createObjectURL(reportFile);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `github-eod-updates${day ? `-${day}` : ''}.${format}`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  if (report?.enabled === false) return null;
+  const status = summary && { generated: 'Generated', pending: 'Summary pending', no_activity: 'No activity', legacy: 'Archived' }[summary.status];
+  return <article className="portfolio-card leadership-brief">
+    <header className="leadership-header">
+      <ClipboardList aria-hidden="true" size={22}/>
+      <div><h3>HUMORA — Daily Leadership Brief</h3>
+        {summary && <p>{summary.reporting_day} · {new Intl.DateTimeFormat('en-IN', {
+          hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata'
+        }).format(new Date(summary.cutoff))} IST · {summary.repository}</p>}
+      </div>
+      {summary && <span className="leadership-status" data-status={summary.status}>{status}</span>}
+    </header>
+    {error && <p className="auth-error" role="alert">{error}</p>}
+    {!report && !error && <p role="status">Loading leadership brief…</p>}
+    {report?.enabled && !summary && <p>The first brief will be available after the next EOD cutoff.</p>}
+    {summary && <>
+      <dl className="leadership-counts">
+        <div><dt>Commits</dt><dd>{summary.commits.length}</dd></div>
+        <div><dt>Merged PRs</dt><dd>{summary.pull_requests.length}</dd></div>
+        <div><dt>Follow-ups</dt><dd>{summary.brief?.follow_ups ?? '—'}</dd></div>
+      </dl>
+      {summary.status === 'no_activity' && <p>No GitHub activity in this reporting window.</p>}
+      {summary.brief && [
+        { title: 'Organization Head View', Icon: BriefcaseBusiness, bullets: summary.brief.organization_head },
+        { title: 'Admin View', Icon: ShieldCheck, bullets: summary.brief.admin }
+      ].map(({ title, Icon, bullets }) => <section className="leadership-view" key={title}>
+        <span className="leadership-icon"><Icon aria-hidden="true" size={18}/></span>
+        <div><h4>{title}</h4><ul>{bullets.map((bullet, index) => <li key={index}>{bullet}</li>)}</ul></div>
+      </section>)}
+      {!!(summary.commits.length || summary.pull_requests.length) && <details className="leadership-sources">
+        <summary>Supporting commits and PR references</summary>
+        <ul>
+          {summary.pull_requests.map(pr => <li key={pr.number}><a href={`https://github.com/${summary.repository}/pull/${pr.number}`} target="_blank" rel="noreferrer">#{pr.number} {pr.title}</a></li>)}
+          {summary.commits.map(commit => <li key={commit.sha}><a href={`https://github.com/${summary.repository}/commit/${commit.sha}`} target="_blank" rel="noreferrer">{commit.sha.slice(0, 7)} {commit.subject}</a></li>)}
+        </ul>
+      </details>}
+      <footer className="leadership-actions">
+        <button className="button button-quiet" onClick={() => onOpen('dashboard')}><LayoutDashboard size={14} aria-hidden="true"/> Tracker</button>
+        <button className="button button-quiet" disabled={downloading} onClick={() => void download('pdf', summary.reporting_day)}><FileDown size={14} aria-hidden="true"/> PDF</button>
+        <button className="button button-quiet" disabled={downloading} onClick={() => void download('docx', summary.reporting_day)}><FileDown size={14} aria-hidden="true"/> Word</button>
+        <button className="button button-quiet" disabled={downloading} onClick={() => void download('docx')}>Word archive</button>
+      </footer>
+    </>}
+  </article>;
+}
+
+export function DailySummaries({request,onOpen,admin}: { request:Request;onOpen:(target:string)=>void;admin:boolean }) {
   const [rows,setRows] = useState<Summary[]>();
   const [error,setError] = useState('');
   useEffect(() => {
@@ -78,7 +165,9 @@ export function DailySummaries({request,onOpen}: { request:Request;onOpen:(targe
       .catch(err => { if (!controller.signal.aborted) setError(errorText(err)); });
     return () => controller.abort();
   },[request]);
-  return <section className="panel full-panel"><div className="panel-heading"><h2>End-of-day summaries</h2></div>
+  return <section className="panel full-panel"><div className="panel-heading"><h2>End-of-day summaries</h2>
+    </div>
+    {admin && <LeadershipBrief request={request} onOpen={onOpen}/>}
     {error && <p className="auth-error" role="alert">{error}</p>}
     {!error && !rows && <p role="status">Loading summaries…</p>}
     {rows?.length===0 && <p>No summaries have been generated for your scope.</p>}

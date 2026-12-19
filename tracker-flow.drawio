@@ -1,0 +1,387 @@
+<mxfile host="app.diagrams.net" pages="4">
+  <diagram id="0" name="Workspace and access">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1300" pageHeight="820">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="HUMORA Tracker | Workspace and access" style="text;align=left;verticalAlign=middle;fontSize=27;fontStyle=1;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="50" y="30" width="1150" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="open" value="Open the web app or Expo mobile app" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="60" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="Sign up or sign in" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="305" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="session" value="Valid session?" style="rhombus;fillColor=#fff2d9;strokeColor=#bb9046;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="550" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="denied" value="Show error or ask user to sign in again" style="rounded=1;fillColor=#fce8e8;strokeColor=#c57878;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="550" y="280" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="portfolio" value="List accessible projects and progress counts" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="795" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="available" value="Any projects available?" style="rhombus;fillColor=#fff2d9;strokeColor=#bb9046;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="empty" value="Show empty workspace. Managers can create a project." style="rounded=1;fillColor=#fce8e8;strokeColor=#c57878;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="300" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="access" value="Admin uses web Access to assign workspace roles" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="60" y="470" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="policy" value="Workspace roles can view all projects. Other accounts need membership." style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="305" y="470" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="select" value="Select a project and load tasks, team, and hierarchy" style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="795" y="470" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="logout" value="Sign out and revoke the session" style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="610" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="open" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="auth" target="session">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="session" target="denied">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="session" target="portfolio">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="portfolio" target="available">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="available" target="empty">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge6" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="available" target="select">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge7" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="access" target="policy">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="policy" target="select">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="select" target="logout">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="1" name="Projects and tasks">
+    <mxGraphModel dx="1228" dy="815" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="820" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="project" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Create or edit project name, key, dates and status" vertex="1">
+          <mxGeometry height="90" width="190" x="60" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="team" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Add existing accounts to the project team" vertex="1">
+          <mxGeometry height="90" width="190" x="305" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="tree" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Organize work into modules, submodules and topics" vertex="1">
+          <mxGeometry height="90" width="190" x="550" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="task" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Create a task with priority, owner, due date and optional module link" vertex="1">
+          <mxGeometry height="90" width="190" x="795" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="board" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Open web Board to create, edit or move tasks" vertex="1">
+          <mxGeometry height="90" width="190" x="1040" y="120" as="geometry" />
+        </mxCell>
+        <mxCell id="todo" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="To do" vertex="1">
+          <mxGeometry height="90" width="190" x="60" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="progress" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="In progress" vertex="1">
+          <mxGeometry height="90" width="190" x="305" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="review" parent="1" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="In review" vertex="1">
+          <mxGeometry height="90" width="190" x="550" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="done" parent="1" style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Done. Progress becomes 100%." vertex="1">
+          <mxGeometry height="90" width="190" x="795" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="blocked" parent="1" style="rounded=1;fillColor=#fce8e8;strokeColor=#c57878;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Blocked" vertex="1">
+          <mxGeometry height="90" width="190" x="305" y="520" as="geometry" />
+        </mxCell>
+        <mxCell id="dashboard" parent="1" style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" value="Review project completion, blocked and overdue counts" vertex="1">
+          <mxGeometry height="90" width="190" x="1040" y="520" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" edge="1" parent="1" source="project" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="team" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" edge="1" parent="1" source="team" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="tree" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" edge="1" parent="1" source="tree" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="task" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" edge="1" parent="1" source="task" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="board" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" edge="1" parent="1" source="board" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="todo" value="Typical path">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" edge="1" parent="1" source="todo" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="progress" value="Start">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge6" edge="1" parent="1" source="progress" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="review" value="Submit">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge7" edge="1" parent="1" source="review" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="done" value="Complete">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" edge="1" parent="1" source="progress" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="blocked" value="Block">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge9" edge="1" parent="1" source="blocked" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="progress" value="Resume">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge10" edge="1" parent="1" source="done" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="todo" value="Reopen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge11" edge="1" parent="1" source="done" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" target="dashboard" value="Refresh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="2" name="Daily work">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1300" pageHeight="820">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="HUMORA Tracker | Track day-to-day activity" style="text;align=left;verticalAlign=middle;fontSize=27;fontStyle=1;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="50" y="30" width="1150" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="daily" value="Open Daily work in the web app" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="60" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="date" value="Pick a date or return to Today" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="305" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="queue" value="Read current due and active tasks. Filter to My tasks only." style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="550" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="read" value="Read project work logs for the selected date" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="795" y="120" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="eligible" value="Can log work?" style="rhombus;fillColor=#fff2d9;strokeColor=#bb9046;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="550" y="300" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="form" value="Choose a task. Enter minutes and a work summary." style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="550" y="505" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="validate" value="Valid input and authorized task?" style="rhombus;fillColor=#fff2d9;strokeColor=#bb9046;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="795" y="505" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="error" value="Show save error and keep form values" style="rounded=1;fillColor=#fce8e8;strokeColor=#c57878;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="795" y="660" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="persist" value="Save date, task, author, duration and summary" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="505" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="refresh" value="Refresh the work log and daily total" style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1040" y="300" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="daily" target="date">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="date" target="queue">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="date" target="read">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="queue" target="eligible">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="eligible" target="read">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="eligible" target="form">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="form" target="validate">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge7" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="validate" target="error">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge8" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="validate" target="persist">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge9" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="persist" target="refresh">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge10" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="refresh" target="read">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="3" name="System and data">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1300" pageHeight="820">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="HUMORA Tracker | Clients, API and storage" style="text;align=left;verticalAlign=middle;fontSize=27;fontStyle=1;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="50" y="30" width="1150" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="web" value="React web app&lt;br&gt;Portfolio, Board, Daily work, access management" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="60" y="130" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="mobile" value="Expo mobile app&lt;br&gt;Overview, tasks, modules and team" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="60" y="370" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="api" value="Express API&lt;br&gt;JSON over HTTP" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="320" y="250" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="auth" value="Resolve bearer session and enforce route permissions" style="rhombus;fillColor=#fff2d9;strokeColor=#bb9046;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="570" y="250" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="error" value="Return validation or access error" style="rounded=1;fillColor=#fce8e8;strokeColor=#c57878;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="570" y="475" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="postgres" value="PostgreSQL&lt;br&gt;Users, sessions, projects, memberships and nodes" style="rounded=1;fillColor=#e8edff;strokeColor=#7387d4;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="840" y="250" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="data" value="Tasks link to projects. Work logs link to tasks and authors." style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="1060" y="250" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="response" value="Return JSON. Client refreshes after successful writes." style="rounded=1;fillColor=#e0f3e9;strokeColor=#63a88b;whiteSpace=wrap;html=1;spacing=9;fontSize=14;fontColor=#18243b;" parent="1" vertex="1">
+          <mxGeometry x="840" y="475" width="190" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="edge0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="web" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="mobile" target="api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge2" value="Protected routes" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="api" target="auth">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge3" value="Rejected" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="auth" target="error">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge4" value="Allowed" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="auth" target="postgres">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge5" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="postgres" target="data">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge6" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;" parent="1" edge="1" source="postgres" target="response">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="project-hierarchy" name="Project hierarchy">
+    <mxGraphModel grid="1" gridSize="10" page="1" pageWidth="1300" pageHeight="940">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="HUMORA Tracker | Project hierarchy" parent="1" vertex="1" style="text;align=left;verticalAlign=middle;fontStyle=1;fontColor=#18243b;whiteSpace=wrap;html=1;fontSize=27;">
+          <mxGeometry x="55" y="25" width="1190" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="caption" value="Example from the demo project" parent="1" vertex="1" style="text;align=left;verticalAlign=middle;fontStyle=1;fontColor=#18243b;whiteSpace=wrap;html=1;fontSize=17;">
+          <mxGeometry x="55" y="75" width="1190" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="project" value="&lt;b&gt;Project&lt;/b&gt;&lt;br&gt;HUMORA HRMS" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="530" y="105" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="hr" value="&lt;b&gt;Module&lt;/b&gt;&lt;br&gt;Core HR" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="530" y="205" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="project-hr" value="" parent="1" edge="1" source="project" target="hr" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="attendance" value="&lt;b&gt;Module&lt;/b&gt;&lt;br&gt;Attendance Management" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="80" y="205" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="project-attendance" value="" parent="1" edge="1" source="project" target="attendance" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="leave" value="&lt;b&gt;Module&lt;/b&gt;&lt;br&gt;Leave Management" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="980" y="205" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="project-leave" value="" parent="1" edge="1" source="project" target="leave" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="employees" value="&lt;b&gt;Submodule&lt;/b&gt;&lt;br&gt;Employee Management" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="530" y="305" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="hr-employees" value="" parent="1" edge="1" source="hr" target="employees" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="directory" value="&lt;b&gt;Topic&lt;/b&gt;&lt;br&gt;Employee Directory" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="145" y="405" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="directory-task" value="&lt;b&gt;Task&lt;/b&gt;&lt;br&gt;Design employee directory screen" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f3e9;strokeColor=#63a88b;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="145" y="505" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="employees-directory" value="" parent="1" edge="1" source="employees" target="directory" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="directory-directory-task" value="" parent="1" edge="1" source="directory" target="directory-task" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="employee" value="&lt;b&gt;Topic&lt;/b&gt;&lt;br&gt;Add Employee" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="530" y="405" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="employee-task" value="&lt;b&gt;Task&lt;/b&gt;&lt;br&gt;Create employee API" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f3e9;strokeColor=#63a88b;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="530" y="505" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="employees-employee" value="" parent="1" edge="1" source="employees" target="employee" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="employee-employee-task" value="" parent="1" edge="1" source="employee" target="employee-task" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="documents" value="&lt;b&gt;Topic&lt;/b&gt;&lt;br&gt;Employee Documents" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="915" y="405" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="documents-task" value="&lt;b&gt;Task&lt;/b&gt;&lt;br&gt;Test document upload flow" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e0f3e9;strokeColor=#63a88b;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="915" y="505" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="employees-documents" value="" parent="1" edge="1" source="employees" target="documents" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="documents-documents-task" value="" parent="1" edge="1" source="documents" target="documents-task" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;entryX=0.5;entryY=0;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="flow" value="How the tracker reads the hierarchy" parent="1" vertex="1" style="text;align=left;verticalAlign=middle;fontStyle=1;fontColor=#18243b;whiteSpace=wrap;html=1;fontSize=19;">
+          <mxGeometry x="55" y="605" width="1190" height="37" as="geometry" />
+        </mxCell>
+        <mxCell id="select-project" value="Select a project" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="55" y="655" width="270" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="tree-api" value="GET /api/projects/:projectId/tree&lt;br&gt;Returns a flat node list" parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="360" y="655" width="270" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="parent-link" value="Each node uses parent_id to link to its parent. Root modules have no parent." parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="665" y="655" width="270" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="task-counts" value="Node counts include directly linked tasks. The project overview counts all project tasks." parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e8edff;strokeColor=#7387d4;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="970" y="655" width="270" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="select-project-tree-api" value="" parent="1" edge="1" source="select-project" target="tree-api" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="tree-api-parent-link" value="" parent="1" edge="1" source="tree-api" target="parent-link" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="parent-link-task-counts" value="" parent="1" edge="1" source="parent-link" target="task-counts" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;strokeColor=#586781;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;entryX=0;entryY=0.5;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="optional-link" value="Every task belongs to a project. It can link directly to a module, submodule, or topic, or remain a general project task." parent="1" vertex="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2d9;strokeColor=#bb9046;spacing=8;fontColor=#18243b;fontSize=14;">
+          <mxGeometry x="55" y="772" width="1185" height="58" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
